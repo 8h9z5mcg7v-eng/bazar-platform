@@ -79,8 +79,8 @@ async function refreshAuthUI(session) {
   }
 }
 async function submitAuth(event) {
-  const supabase = await supabasePromise;
   event.preventDefault();
+  const supabase = await supabasePromise;
   const submit = document.getElementById("authSubmit");
   const errorBox = document.getElementById("authError");
   const email = document.getElementById("authEmail").value.trim();
