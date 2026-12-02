@@ -1,8 +1,7 @@
-import { createClient } from "https://esm.sh/@supabase/supabase-js@2.102.0";
-
 const SUPABASE_URL = "https://xsgatqjzbowhrfkocrov.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_YfwLPBbs3ehzuA9stBlTEQ_fQfwywgc";
-const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+const supabasePromise = import("https://esm.sh/@supabase/supabase-js@2.102.0")
+  .then(({ createClient }) => createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY));
 
 const toast = document.getElementById("toast");
 let toastTimer;
@@ -58,6 +57,7 @@ function openAuth(mode = "login") {
   document.getElementById("authDialog").showModal();
 }
 async function syncProfile(user) {
+  const supabase = await supabasePromise;
   const { data: existing, error: readError } = await supabase.from("profiles").select("id,full_name,role").eq("id", user.id).maybeSingle();
   if (readError) throw readError;
   if (!existing) {
@@ -79,6 +79,7 @@ async function refreshAuthUI(session) {
   }
 }
 async function submitAuth(event) {
+  const supabase = await supabasePromise;
   event.preventDefault();
   const submit = document.getElementById("authSubmit");
   const errorBox = document.getElementById("authError");
@@ -126,13 +127,14 @@ document.querySelectorAll("[data-view]").forEach(item => item.addEventListener("
   event.preventDefault();
   const view = item.dataset.view;
   if (view === "profile" || view === "sell") {
-    supabase.auth.getSession().then(({ data }) => data.session ? notify("Bu bölmə növbəti mərhələdə aktivləşdiriləcək.") : openAuth("login"));
+    supabasePromise.then(s => s.auth.getSession()).then(({ data }) => data.session ? notify("Bu bölmə növbəti mərhələdə aktivləşdiriləcək.") : openAuth("login")).catch(() => openAuth("login"));
     return;
   }
   const labels = { feed:"Ana səhifə", discover:"Kəşf et", market:"Mağazalar", saved:"Yadda saxlanılanlar" };
   notify((labels[view] || "Bölmə") + " — növbəti mərhələdə aktivləşdiriləcək.");
 }));
 document.getElementById("loginButton").addEventListener("click", async () => {
+  const supabase = await supabasePromise;
   const { data } = await supabase.auth.getSession();
   if (data.session) {
     const { error } = await supabase.auth.signOut();
@@ -141,11 +143,13 @@ document.getElementById("loginButton").addEventListener("click", async () => {
   } else openAuth("login");
 });
 document.getElementById("shareButton").addEventListener("click", async () => {
+  const supabase = await supabasePromise;
   const { data } = await supabase.auth.getSession();
   if (!data.session) openAuth("login");
   else notify("Paylaşım yaratmaq bölməsi növbəti mərhələdə aktivləşdiriləcək.");
 });
 document.getElementById("storeButton").addEventListener("click", async () => {
+  const supabase = await supabasePromise;
   const { data } = await supabase.auth.getSession();
   if (!data.session) openAuth("signup");
   else notify("Mağaza yaratmaq bölməsi hazırlanır.");
@@ -157,6 +161,7 @@ document.querySelectorAll(".like-btn").forEach(button => button.addEventListener
   notify(button.classList.contains("liked") ? "Paylaşımı bəyəndin" : "Bəyənmə geri götürüldü");
 }));
 document.querySelectorAll(".save-btn").forEach(button => button.addEventListener("click", async () => {
+  const supabase = await supabasePromise;
   const { data } = await supabase.auth.getSession();
   if (!data.session) openAuth("login");
   else notify("Yadda saxlanılanlar bölməsi növbəti mərhələdə aktivləşdiriləcək.");
@@ -164,8 +169,10 @@ document.querySelectorAll(".save-btn").forEach(button => button.addEventListener
 document.getElementById("searchInput").addEventListener("keydown", event => {
   if (event.key === "Enter" && event.target.value.trim()) notify("Axtarış sistemi növbəti mərhələdə qoşulacaq.");
 });
-supabase.auth.onAuthStateChange((_event, session) => { refreshAuthUI(session); });
-supabase.auth.getSession().then(({ data, error }) => {
+supabasePromise.then(supabase => {
+  supabase.auth.onAuthStateChange((_event, session) => { refreshAuthUI(session); });
+  return supabase.auth.getSession();
+}).then(({ data, error }) => {
   if (error) notify("Hesab statusunu yoxlamaq mümkün olmadı.");
   refreshAuthUI(data?.session || null);
-});
+}).catch(() => notify("Hesab xidməti hazırda yüklənmədi. Səhifəni yenilə."));
