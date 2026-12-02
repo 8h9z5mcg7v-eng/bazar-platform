@@ -121,6 +121,7 @@ async function submitAuth(event) {
 }
 
 ensureAuthDialog();
+document.getElementById("registerButton").addEventListener("click", () => openAuth("signup"));
 document.querySelectorAll("[data-view]").forEach(item => item.addEventListener("click", event => {
   event.preventDefault();
   const view = item.dataset.view;
