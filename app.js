@@ -1,11 +1,170 @@
+import { createClient } from "https://esm.sh/@supabase/supabase-js@2.102.0";
+
+const SUPABASE_URL = "https://xsgatqjzbowhrfkocrov.supabase.co";
+const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_YfwLPBbs3ehzuA9stBlTEQ_fQfwywgc";
+const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY);
+
 const toast = document.getElementById("toast");
 let toastTimer;
-function notify(message){toast.textContent=message;toast.classList.add("show");clearTimeout(toastTimer);toastTimer=setTimeout(()=>toast.classList.remove("show"),2400)}
-document.querySelectorAll("[data-view]").forEach(item=>item.addEventListener("click",event=>{event.preventDefault();const view=item.dataset.view;const labels={feed:"Ana səhifə",discover:"Kəşf et",market:"Mağazalar",saved:"Yadda saxlanılanlar",sell:"Satışa başla",profile:"Profilim"};notify((labels[view]||"Bölmə")+" — növbəti mərhələdə aktivləşdiriləcək.")}));
-document.getElementById("loginButton").addEventListener("click",()=>notify("Qeydiyyat və giriş sistemi növbəti mərhələdə qoşulacaq."));
-document.getElementById("shareButton").addEventListener("click",()=>notify("Paylaşım yaratmaq üçün hesabına daxil olmalısan."));
-document.getElementById("storeButton").addEventListener("click",()=>notify("Mağaza yaratmaq funksiyası hazırlanır."));
-document.getElementById("refreshButton").addEventListener("click",()=>notify("Lent yeniləndi."));
-document.querySelectorAll(".like-btn").forEach(button=>button.addEventListener("click",()=>{button.classList.toggle("liked");button.firstChild.textContent=button.classList.contains("liked")?"♥ ":"♡ ";notify(button.classList.contains("liked")?"Paylaşımı bəyəndin":"Bəyənmə geri götürüldü")}));
-document.querySelectorAll(".save-btn").forEach(button=>button.addEventListener("click",()=>notify("Yadda saxlanılanlar hesab sistemi qoşulduqdan sonra işləyəcək.")));
-document.getElementById("searchInput").addEventListener("keydown",event=>{if(event.key==="Enter"&&event.target.value.trim())notify("Axtarış sistemi növbəti mərhələdə qoşulacaq.")});
+function notify(message) {
+  toast.textContent = message;
+  toast.classList.add("show");
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => toast.classList.remove("show"), 3200);
+}
+
+function ensureAuthDialog() {
+  if (document.getElementById("authDialog")) return;
+  const dialog = document.createElement("dialog");
+  dialog.id = "authDialog";
+  dialog.className = "auth-dialog";
+  dialog.innerHTML = `
+    <form id="authForm" class="auth-form">
+      <button type="button" class="auth-close" id="authClose" aria-label="Bağla">×</button>
+      <div class="auth-brand">BAZAR<span>.</span></div>
+      <h2 id="authTitle">Hesabına daxil ol</h2>
+      <p class="auth-subtitle" id="authSubtitle">BAZAR icmasına xoş gəlmisən.</p>
+      <label id="nameField" class="auth-field" hidden>Ad və soyad<input id="fullName" type="text" autocomplete="name" placeholder="Ad Soyad"></label>
+      <label class="auth-field">E-poçt<input id="authEmail" type="email" autocomplete="email" required placeholder="email@example.com"></label>
+      <label class="auth-field">Şifrə<input id="authPassword" type="password" autocomplete="current-password" minlength="8" required placeholder="Ən azı 8 simvol"></label>
+      <p id="authError" class="auth-error" role="alert"></p>
+      <button id="authSubmit" class="primary-btn auth-submit" type="submit">Daxil ol</button>
+      <p class="auth-switch"><span id="switchText">Hesabın yoxdur?</span> <button type="button" id="switchMode">Qeydiyyatdan keç</button></p>
+      <p class="auth-legal">Davam etməklə BAZAR istifadə şərtlərini qəbul edirsən.</p>
+    </form>`;
+  document.body.append(dialog);
+  dialog.querySelector("#authClose").addEventListener("click", () => dialog.close());
+  dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
+  dialog.querySelector("#switchMode").addEventListener("click", () => setAuthMode(authMode === "login" ? "signup" : "login"));
+  dialog.querySelector("#authForm").addEventListener("submit", submitAuth);
+}
+let authMode = "login";
+function setAuthMode(mode) {
+  authMode = mode;
+  const signup = mode === "signup";
+  document.getElementById("authTitle").textContent = signup ? "BAZAR-a qoşul" : "Hesabına daxil ol";
+  document.getElementById("authSubtitle").textContent = signup ? "Yeni hesabını bir neçə addımda yarat." : "BAZAR icmasına xoş gəlmisən.";
+  document.getElementById("nameField").hidden = !signup;
+  document.getElementById("fullName").required = signup;
+  document.getElementById("authPassword").autocomplete = signup ? "new-password" : "current-password";
+  document.getElementById("authSubmit").textContent = signup ? "Qeydiyyatdan keç" : "Daxil ol";
+  document.getElementById("switchText").textContent = signup ? "Artıq hesabın var?" : "Hesabın yoxdur?";
+  document.getElementById("switchMode").textContent = signup ? "Daxil ol" : "Qeydiyyatdan keç";
+  document.getElementById("authError").textContent = "";
+}
+function openAuth(mode = "login") {
+  ensureAuthDialog();
+  setAuthMode(mode);
+  document.getElementById("authDialog").showModal();
+}
+async function syncProfile(user) {
+  const { data: existing, error: readError } = await supabase.from("profiles").select("id,full_name,role").eq("id", user.id).maybeSingle();
+  if (readError) throw readError;
+  if (!existing) {
+    const name = user.user_metadata?.full_name || user.email?.split("@")[0] || "BAZAR istifadəçisi";
+    const { error } = await supabase.from("profiles").insert({ id: user.id, full_name: name, role: "customer" });
+    if (error) throw error;
+  }
+  return existing;
+}
+async function refreshAuthUI(session) {
+  const button = document.getElementById("loginButton");
+  if (!button) return;
+  if (session?.user) {
+    button.textContent = "Çıxış";
+    button.title = session.user.email || "";
+  } else {
+    button.textContent = "Daxil ol";
+    button.title = "";
+  }
+}
+async function submitAuth(event) {
+  event.preventDefault();
+  const submit = document.getElementById("authSubmit");
+  const errorBox = document.getElementById("authError");
+  const email = document.getElementById("authEmail").value.trim();
+  const password = document.getElementById("authPassword").value;
+  const fullName = document.getElementById("fullName").value.trim();
+  errorBox.textContent = "";
+  submit.disabled = true;
+  submit.textContent = "Gözlə...";
+  try {
+    if (authMode === "signup") {
+      if (!fullName) throw new Error("Ad və soyadını daxil et.");
+      const { data, error } = await supabase.auth.signUp({
+        email, password, options: { data: { full_name: fullName } }
+      });
+      if (error) throw error;
+      if (data.session && data.user) {
+        await syncProfile(data.user);
+        document.getElementById("authDialog").close();
+        await refreshAuthUI(data.session);
+        notify("Qeydiyyat uğurludur. BAZAR-a xoş gəldin!");
+      } else {
+        document.getElementById("authDialog").close();
+        notify("Təsdiq məktubu göndərildi. E-poçtunu yoxla.");
+      }
+    } else {
+      const { data, error } = await supabase.auth.signInWithPassword({ email, password });
+      if (error) throw error;
+      await syncProfile(data.user);
+      document.getElementById("authDialog").close();
+      await refreshAuthUI(data.session);
+      notify("Uğurla daxil oldun!");
+    }
+  } catch (error) {
+    errorBox.textContent = error.message || "Xəta baş verdi. Yenidən yoxla.";
+  } finally {
+    submit.disabled = false;
+    submit.textContent = authMode === "signup" ? "Qeydiyyatdan keç" : "Daxil ol";
+  }
+}
+
+ensureAuthDialog();
+document.querySelectorAll("[data-view]").forEach(item => item.addEventListener("click", event => {
+  event.preventDefault();
+  const view = item.dataset.view;
+  if (view === "profile" || view === "sell") {
+    supabase.auth.getSession().then(({ data }) => data.session ? notify("Bu bölmə növbəti mərhələdə aktivləşdiriləcək.") : openAuth("login"));
+    return;
+  }
+  const labels = { feed:"Ana səhifə", discover:"Kəşf et", market:"Mağazalar", saved:"Yadda saxlanılanlar" };
+  notify((labels[view] || "Bölmə") + " — növbəti mərhələdə aktivləşdiriləcək.");
+}));
+document.getElementById("loginButton").addEventListener("click", async () => {
+  const { data } = await supabase.auth.getSession();
+  if (data.session) {
+    const { error } = await supabase.auth.signOut();
+    if (error) notify(error.message);
+    else { await refreshAuthUI(null); notify("Hesabdan çıxış edildi."); }
+  } else openAuth("login");
+});
+document.getElementById("shareButton").addEventListener("click", async () => {
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) openAuth("login");
+  else notify("Paylaşım yaratmaq bölməsi növbəti mərhələdə aktivləşdiriləcək.");
+});
+document.getElementById("storeButton").addEventListener("click", async () => {
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) openAuth("signup");
+  else notify("Mağaza yaratmaq bölməsi hazırlanır.");
+});
+document.getElementById("refreshButton").addEventListener("click", () => notify("Lent yeniləndi."));
+document.querySelectorAll(".like-btn").forEach(button => button.addEventListener("click", () => {
+  button.classList.toggle("liked");
+  button.firstChild.textContent = button.classList.contains("liked") ? "♥ " : "♡ ";
+  notify(button.classList.contains("liked") ? "Paylaşımı bəyəndin" : "Bəyənmə geri götürüldü");
+}));
+document.querySelectorAll(".save-btn").forEach(button => button.addEventListener("click", async () => {
+  const { data } = await supabase.auth.getSession();
+  if (!data.session) openAuth("login");
+  else notify("Yadda saxlanılanlar bölməsi növbəti mərhələdə aktivləşdiriləcək.");
+}));
+document.getElementById("searchInput").addEventListener("keydown", event => {
+  if (event.key === "Enter" && event.target.value.trim()) notify("Axtarış sistemi növbəti mərhələdə qoşulacaq.");
+});
+supabase.auth.onAuthStateChange((_event, session) => { refreshAuthUI(session); });
+supabase.auth.getSession().then(({ data, error }) => {
+  if (error) notify("Hesab statusunu yoxlamaq mümkün olmadı.");
+  refreshAuthUI(data?.session || null);
+});
