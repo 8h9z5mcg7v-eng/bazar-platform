@@ -1,0 +1,64 @@
+<!doctype html>
+<html lang="az">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta name="theme-color" content="#f6f7f9">
+  <meta name="description" content="BAZAR — paylaş, kəşf et və alış-veriş et.">
+  <title>BAZAR — Sosial alış-veriş</title>
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header class="topbar">
+    <a class="brand" href="#" aria-label="BAZAR ana səhifə">BAZAR<span>.</span></a>
+    <label class="search"><span>⌕</span><input id="searchInput" type="search" placeholder="Məhsul, mağaza və ya paylaşım axtar"></label>
+    <nav class="top-actions">
+      <button class="icon-btn" aria-label="Bildirişlər">♧</button>
+      <button class="login-btn" id="loginButton">Daxil ol</button>
+    </nav>
+  </header>
+  <main class="layout">
+    <aside class="sidebar">
+      <button class="side-link active" data-view="feed">⌂ <span>Ana səhifə</span></button>
+      <button class="side-link" data-view="discover">✧ <span>Kəşf et</span></button>
+      <button class="side-link" data-view="market">▦ <span>Mağazalar</span></button>
+      <button class="side-link" data-view="saved">♡ <span>Yadda saxlanılanlar</span></button>
+      <div class="side-divider"></div>
+      <p class="side-caption">BAZAR-da</p>
+      <button class="side-link" data-view="sell">＋ <span>Satışa başla</span></button>
+      <button class="side-link" data-view="profile">♙ <span>Profilim</span></button>
+      <div class="sidebar-note"><strong>Bir yerdə kəşf et.</strong><br>Paylaş, ilham al və alış-veriş et.</div>
+    </aside>
+    <section class="content">
+      <div class="welcome">
+        <div><p class="eyebrow">SOSİAL ALIŞ-VERİŞ PLATFORMASI</p><h1>Salam! BAZAR-a xoş gəldin 👋</h1><p class="muted">Yeni məhsulları kəşf et, sevdiklərini paylaş.</p></div>
+        <button class="primary-btn" id="shareButton">＋ Paylaşım yarat</button>
+      </div>
+      <div class="stories" aria-label="Kəşf et">
+        <button class="story"><span class="story-circle gradient-one">✦</span><small>Sənin üçün</small></button>
+        <button class="story"><span class="story-circle gradient-two">♧</span><small>Moda</small></button>
+        <button class="story"><span class="story-circle gradient-three">⌂</span><small>Ev və yaşam</small></button>
+        <button class="story"><span class="story-circle gradient-four">◈</span><small>Texnologiya</small></button>
+        <button class="story"><span class="story-circle gradient-five">♡</span><small>Gözəllik</small></button>
+      </div>
+      <div class="section-heading"><div><h2>Sənin üçün seçilənlər</h2><p class="muted">BAZAR icmasından yeniliklər</p></div><button class="text-btn" id="refreshButton">Yenilə ↻</button></div>
+      <div class="feed" id="feed">
+        <article class="post-card">
+          <div class="post-head"><div class="avatar">B</div><div><strong>BAZAR komandası</strong><small>Rəsmi paylaşım · İndi</small></div><span class="verified">✓</span></div>
+          <div class="post-art art-one"><span>YENİ KƏŞFLƏR</span><strong>Sevdiklərini<br>bir yerdə tap.</strong><small>BAZAR-da kəşf et · paylaş · al</small></div>
+          <div class="post-actions"><button class="like-btn">♡ <span>Bəyən</span></button><button>♧ <span>Şərh</span></button><button>↗ <span>Paylaş</span></button><button class="save-btn">♧</button></div>
+          <p class="post-copy">BAZAR — alış-veriş və sosial paylaşımın yeni ünvanı. Tezliklə burada!</p>
+        </article>
+        <div class="empty-card"><div class="empty-icon">✧</div><h3>Burada çox şey olacaq!</h3><p>Mağazalar və istifadəçilər paylaşım etdikcə yeniliklər bu lentdə görünəcək.</p></div>
+      </div>
+    </section>
+    <aside class="rightbar">
+      <div class="right-card"><h3>Trend kateqoriyalar</h3><a href="#" data-view="market">Moda <span>→</span></a><a href="#" data-view="market">Elektronika <span>→</span></a><a href="#" data-view="market">Ev və yaşam <span>→</span></a><a href="#" data-view="market">Gözəllik <span>→</span></a><a href="#" data-view="market">Uşaq məhsulları <span>→</span></a></div>
+      <div class="right-card soft"><h3>Öz mağazanı yarat</h3><p>Əşyalarını və məhsullarını BAZAR icmasına təqdim et.</p><button class="outline-btn" id="storeButton">Mağaza yarat</button></div>
+      <p class="footer-links">Haqqımızda · Qaydalar · Məxfilik<br>© 2026 BAZAR</p>
+    </aside>
+  </main>
+  <div class="toast" id="toast" role="status"></div>
+  <script src="app.js"></script>
+</body>
+</html>
