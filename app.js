@@ -172,10 +172,13 @@ async function setupMessageRealtime(session) {
     }, async payload => {
       if (payload.new?.sender_id === userId) return;
       await refreshUnreadCount(session);
-      if (document.querySelector(".messages-page")) {
-        if (activeConversationId && activeConversationId === payload.new?.conversation_id) {
-          await showConversation(activeConversationId);
-        } else if (!activeConversationId) {
+      const isOpenConversation = document.querySelector(".messages-page") &&
+        activeConversationId && activeConversationId === payload.new?.conversation_id;
+      if (isOpenConversation) {
+        await showConversation(activeConversationId);
+      } else {
+        notify("Yeni mesajın var.");
+        if (document.querySelector(".messages-page") && !activeConversationId) {
           await showMessages();
         }
       }
