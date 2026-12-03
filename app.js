@@ -30,6 +30,7 @@ function ensureAuthDialog() {
       <label id="nameField" class="auth-field" hidden>Ad və soyad<input id="fullName" type="text" autocomplete="name" placeholder="Ad Soyad"></label>
       <label id="emailField" class="auth-field">E-poçt<input id="authEmail" type="email" autocomplete="email" required placeholder="email@example.com"></label>
       <label id="passwordField" class="auth-field">Şifrə<input id="authPassword" type="password" autocomplete="current-password" minlength="8" required placeholder="Ən azı 8 simvol"></label>
+      <label id="confirmPasswordField" class="auth-field" hidden>Yeni şifrəni bir daha daxil et<input id="confirmPassword" type="password" autocomplete="new-password" minlength="8" placeholder="Yeni şifrəni təkrar yaz"></label>
       <button type="button" id="forgotPassword" class="forgot-password">Şifrəni unutdum?</button>
       <p id="authError" class="auth-error" role="alert"></p>
       <button id="authSubmit" class="primary-btn auth-submit" type="submit">Daxil ol</button>
@@ -52,6 +53,9 @@ function setAuthMode(mode) {
   document.getElementById("authSubtitle").textContent = recovery ? "Hesabın üçün yeni şifrə təyin et." : signup ? "Yeni hesabını bir neçə addımda yarat." : "BAZAR icmasına xoş gəlmisən.";
   document.getElementById("nameField").hidden = !signup;
   document.getElementById("emailField").hidden = recovery;
+  document.getElementById("confirmPasswordField").hidden = !recovery;
+  document.getElementById("confirmPassword").required = recovery;
+  document.getElementById("confirmPassword").value = "";
   document.getElementById("authEmail").required = !recovery;
   document.getElementById("passwordField").querySelector("input").placeholder = recovery ? "Yeni şifrə (ən azı 8 simvol)" : "Ən azı 8 simvol";
   document.getElementById("forgotPassword").hidden = signup || recovery;
@@ -104,7 +108,9 @@ async function submitAuth(event) {
   submit.textContent = "Gözlə...";
   try {
     if (authMode === "recovery") {
+      const confirmPassword = document.getElementById("confirmPassword").value;
       if (password.length < 8) throw new Error("Yeni şifrə ən azı 8 simvol olmalıdır.");
+      if (password !== confirmPassword) throw new Error("Şifrələr eyni deyil. Hər iki xanaya eyni şifrəni yaz.");
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
       document.getElementById("authDialog").close();
