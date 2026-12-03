@@ -882,6 +882,25 @@ async function showMarket() {
   }));
 }
 
+async function showFollowList(profileId,kind) {
+  const supabase=await supabasePromise;
+  const {data:{session}}=await supabase.auth.getSession();
+  const isFollowers=kind==="followers";
+  const title=isFollowers?"İzləyicilər":"İzlədikləri";
+  const {data:links,error}=await supabase.from("follows").select("follower_id,following_id").eq(isFollowers?"following_id":"follower_id",profileId).order("created_at",{ascending:false});
+  const content=document.querySelector(".content");
+  content.innerHTML='<div class="profile-page"><div class="section-heading"><h2>'+title+'</h2><button class="text-btn" id="followListBack">← Profilə qayıt</button></div><div id="followListItems" class="people-grid"><p class="muted">Yüklənir...</p></div></div>';
+  document.getElementById("followListBack").addEventListener("click",()=>session?.user?.id===profileId?showProfile():showPublicProfile(profileId));
+  const target=document.getElementById("followListItems");
+  if(error){target.textContent="Siyahını yükləmək olmadı: "+error.message;return;}
+  const ids=(links||[]).map(x=>isFollowers?x.follower_id:x.following_id);
+  if(!ids.length){target.innerHTML='<div class="empty-card"><h3>Hələ heç kim yoxdur</h3><p>Bu siyahı yeniləndikcə burada görünəcək.</p></div>';return;}
+  const {data:people,error:peopleError}=await supabase.from("profiles").select("id,full_name,username,bio,avatar_url").in("id",ids);
+  if(peopleError){target.textContent="İstifadəçiləri yükləmək olmadı: "+peopleError.message;return;}
+  const map=new Map((people||[]).map(p=>[p.id,p]));
+  target.innerHTML=ids.map(id=>{const p=map.get(id);if(!p)return "";const name=p.full_name||"BAZAR istifadəçisi";return '<article class="person-card"><div class="person-avatar">'+(p.avatar_url?'<img src="'+escapeAttr(p.avatar_url)+'" alt="" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">':escapeHtml(name.trim().charAt(0).toUpperCase()||"B"))+'</div><strong>'+escapeHtml(name)+'</strong><small>@'+escapeHtml(p.username||"istifadəçi")+'</small><button class="outline-btn" data-follow-profile="'+escapeAttr(p.id)+'">Profilə bax</button></article>';}).join("")||'<div class="empty-card">İstifadəçi tapılmadı.</div>';
+  target.querySelectorAll("[data-follow-profile]").forEach(btn=>btn.addEventListener("click",()=>showPublicProfile(btn.dataset.followProfile)));
+}
 async function showPublicProfile(profileId) {
   const supabase=await supabasePromise;
   const {data:{session}}=await supabase.auth.getSession();
@@ -905,13 +924,14 @@ async function showPublicProfile(profileId) {
     <div class="section-heading"><div><h2>İstifadəçi profili</h2><p class="muted">BAZAR icmasının üzvü</p></div><button class="text-btn" id="publicProfileBack">← Kəşf et</button></div>
     <section class="profile-card"><div class="profile-cover"></div><div class="profile-avatar">${profile.avatar_url?`<img src="${escapeAttr(profile.avatar_url)}" alt="Şəkil" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">`:escapeHtml(name.trim().charAt(0).toUpperCase()||"B")}</div>
     <div class="profile-summary"><h2>${escapeHtml(name)}</h2><p>@${escapeHtml(profile.username||"istifadəçi")}</p><span class="profile-role">${profile.role==="seller"?"Satıcı": "İstifadəçi"}</span><p>${escapeHtml(profile.bio||"")}</p>
-    <div class="profile-stats"><span><strong>${posts?.length||0}</strong> paylaşım</span><span><strong>${followerCount||0}</strong> izləyici</span><span><strong>${followingCount||0}</strong> izlədiyi</span></div>
+    <div class="profile-stats"><span><strong>${posts?.length||0}</strong> paylaşım</span><button type="button" class="profile-stat-link" data-public-follow-list="followers"><strong>${followerCount||0}</strong> izləyici</button><button type="button" class="profile-stat-link" data-public-follow-list="following"><strong>${followingCount||0}</strong> izlədiyi</button></div>
     ${session?.user?`<div class="profile-actions"><button class="follow-btn ${isFollowing?"following":""}" id="publicFollow">${isFollowing?"İzləyirsən":"İzlə"}</button><button class="message-btn" id="publicMessage">Mesaj yaz</button></div>`:'<p class="muted">İzləmək və mesaj yazmaq üçün daxil ol.</p>'}</div></section>
     <h3>Paylaşımlar</h3><div class="public-posts">${posts?.length?posts.map(post=>{
       const media=post.media_url?(/\\.(mp4|webm)(\\?|$)/i.test(post.media_url)?'<video class="post-media" src="'+escapeAttr(post.media_url)+'" controls playsinline></video>':'<img class="post-media" src="'+escapeAttr(post.media_url)+'" alt="Paylaşım şəkli" loading="lazy">'):"";
       return '<article class="post-card live-post"><small>'+new Date(post.created_at).toLocaleString("az-AZ")+'</small>'+(post.caption?'<p class="post-copy">'+escapeHtml(post.caption)+'</p>':"")+media+'</article>';
     }).join(""):'<div class="empty-card"><h3>Hələ paylaşım yoxdur</h3><p>Bu istifadəçinin paylaşımları burada görünəcək.</p></div>'}</div></div>`;
   document.getElementById("publicProfileBack").addEventListener("click",()=>showDiscover());
+  content.querySelectorAll("[data-public-follow-list]").forEach(btn=>btn.addEventListener("click",()=>showFollowList(profileId,btn.dataset.publicFollowList)));
   const followButton=document.getElementById("publicFollow");
   if(followButton)followButton.addEventListener("click",async()=>{
     followButton.disabled=true;
@@ -1094,6 +1114,7 @@ async function showProfile() {
       .select("id,full_name,username,avatar_url,bio,role,created_at").eq("id", user.id).single());
     if (error) { notify(error.message); return; }
   }
+  const [{count:myFollowers},{count:myFollowing}] = await Promise.all([supabase.from("follows").select("follower_id",{count:"exact",head:true}).eq("following_id",user.id),supabase.from("follows").select("following_id",{count:"exact",head:true}).eq("follower_id",user.id)]);
   const content = document.querySelector(".content");
   content.innerHTML = `
     <div class="profile-page">
@@ -1101,7 +1122,7 @@ async function showProfile() {
       <section class="profile-card">
         <div class="profile-cover"></div>
         <div class="profile-avatar">${profile.avatar_url?`<img src="${escapeAttr(profile.avatar_url)}" alt="Profil şəkli" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">`:(profile.full_name || user.email || "B").trim().charAt(0).toUpperCase()}</div>
-        <div class="profile-summary"><h2>${escapeHtml(profile.full_name || "Adını əlavə et")}</h2><p>@${escapeHtml(profile.username || "istifadəçi")}</p><span class="profile-role">${profile.role === "admin" ? "Administrator" : profile.role === "seller" ? "Satıcı" : "İstifadəçi"}</span></div>
+        <div class="profile-summary"><h2>${escapeHtml(profile.full_name || "Adını əlavə et")}</h2><p>@${escapeHtml(profile.username || "istifadəçi")}</p><div class="profile-stats"><button type="button" class="profile-stat-link" data-own-follow-list="followers"><strong>${myFollowers||0}</strong> izləyici</button><button type="button" class="profile-stat-link" data-own-follow-list="following"><strong>${myFollowing||0}</strong> izlədiyi</button></div><span class="profile-role">${profile.role === "admin" ? "Administrator" : profile.role === "seller" ? "Satıcı" : "İstifadəçi"}</span></div>
         <label class="outline-btn avatar-upload-label" for="profileAvatarInput">📷 Profil şəklini dəyiş<input id="profileAvatarInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden></label><button type="button" class="outline-btn" id="openSavedPosts">★ Yadda saxlanılan paylaşımlar</button>
         <form id="profileForm" class="profile-form">
           <label>Ad və soyad<input id="profileName" maxlength="80" required value="${escapeAttr(profile.full_name || "")}" placeholder="Ad və soyad"></label>
@@ -1115,6 +1136,7 @@ async function showProfile() {
     </div>`;
   document.getElementById("backToFeed").addEventListener("click", () => location.reload());
   document.getElementById("openSavedPosts").addEventListener("click", () => showSavedPosts().catch(error => notify(error.message)));
+  content.querySelectorAll("[data-own-follow-list]").forEach(btn=>btn.addEventListener("click",()=>showFollowList(user.id,btn.dataset.ownFollowList)));
   document.getElementById("profileAvatarInput").addEventListener("change", async event => {
     const file=event.target.files?.[0]; if(!file)return;
     const input=event.target; input.disabled=true;
