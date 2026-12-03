@@ -149,6 +149,34 @@ async function refreshUnreadCount(sessionOverride) {
   if (bell) bell.setAttribute("aria-label", unread ? unread + " oxunmamış mesaj" : "Mesajlar");
 }
 
+let notificationRealtimeChannel = null;
+let notificationRealtimeUserId = null;
+
+async function setupNotificationRealtime(session) {
+  const supabase = await supabasePromise;
+  const userId = session?.user?.id || null;
+  if (notificationRealtimeUserId === userId && notificationRealtimeChannel) return;
+  if (notificationRealtimeChannel) {
+    await supabase.removeChannel(notificationRealtimeChannel);
+    notificationRealtimeChannel = null;
+  }
+  notificationRealtimeUserId = userId;
+  if (!userId) return;
+  notificationRealtimeChannel = supabase
+    .channel("bazar-notifications-" + userId)
+    .on("postgres_changes", {
+      event: "INSERT",
+      schema: "public",
+      table: "notifications",
+      filter: "recipient_id=eq." + userId
+    }, async () => {
+      await refreshNotificationCount(session);
+      if (document.querySelector(".notifications-page")) await showNotifications();
+      else notify("Yeni bildirişin var.");
+    })
+    .subscribe();
+}
+
 async function refreshNotificationCount(sessionOverride) {
  const badges=[document.getElementById("notificationCount"),document.getElementById("notificationSideCount")].filter(Boolean); if(!badges.length)return;
  const supabase=await supabasePromise; let session=sessionOverride;
@@ -1320,6 +1348,7 @@ document.getElementById("searchInput").addEventListener("keydown", async event =
 supabasePromise.then(supabase => {
   renderSocialFeed();
   supabase.auth.onAuthStateChange((event, session) => {
+    setupNotificationRealtime(session);
     refreshAuthUI(session);
     updateCartBadge();
     if (event === "PASSWORD_RECOVERY") openAuth("recovery");
@@ -1327,6 +1356,7 @@ supabasePromise.then(supabase => {
   return supabase.auth.getSession();
 }).then(({ data, error }) => {
   if (error) notify("Hesab statusunu yoxlamaq mümkün olmadı.");
+  setupNotificationRealtime(data?.session || null);
   refreshAuthUI(data?.session || null);
   updateCartBadge();
   // The recovery event can fire during SDK initialization, before the listener above is attached.
