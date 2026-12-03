@@ -644,10 +644,22 @@ async function showMarket() {
     <div class="market-page">
       <div class="section-heading"><div><h2>BAZAR bazarı</h2><p class="muted">Təsdiqlənmiş mağazalardan məhsulları kəşf et</p></div><button class="text-btn" id="marketBack">← Ana səhifə</button></div>
       <label class="market-search"><span>⌕</span><input id="marketSearch" type="search" placeholder="Məhsul, kateqoriya və ya mağaza axtar"></label>
+      <section class="market-shops-section"><div class="section-heading"><div><h3>Təsdiqlənmiş mağazalar</h3><p class="muted">BAZAR-da satışa hazır mağazalar</p></div></div><div id="marketShops" class="market-shops-grid"><div class="empty-card"><p>Mağazalar yüklənir...</p></div></div></section>
+      <div class="section-heading"><div><h3>Məhsullar</h3><p class="muted">Mağazalardan seçilmiş məhsullar</p></div></div>
       <div id="marketProducts" class="market-grid"><div class="empty-card"><p>Məhsullar yüklənir...</p></div></div>
     </div>`;
   document.getElementById("marketBack").addEventListener("click", () => location.reload());
   const grid = document.getElementById("marketProducts");
+  const shopsGrid = document.getElementById("marketShops");
+  const { data: shops, error: shopsError } = await supabase.from("shops")
+    .select("id,name,description,created_at").eq("status","approved").order("created_at",{ascending:false}).limit(100);
+  if (shopsError) {
+    shopsGrid.innerHTML = '<div class="empty-card"><p>Mağazaları yükləmək olmadı: ' + escapeHtml(shopsError.message) + '</p></div>';
+  } else if (!shops?.length) {
+    shopsGrid.innerHTML = '<div class="empty-card"><p>Hələ təsdiqlənmiş mağaza yoxdur.</p></div>';
+  } else {
+    shopsGrid.innerHTML = shops.map(shop => '<article class="market-shop-card"><div class="market-shop-avatar">▦</div><div><strong>' + escapeHtml(shop.name) + '</strong><p>' + escapeHtml(shop.description || "BAZAR mağazası") + '</p></div><span class="seller-status approved">Təsdiqlənib</span></article>').join("");
+  }
   const { data: products, error } = await supabase.from("products")
     .select("id,name,description,price,image_url,category,shops(id,name,owner_id)")
     .eq("status", "approved").order("created_at", { ascending: false }).limit(100);
