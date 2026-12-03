@@ -190,7 +190,7 @@ async function showNotifications(){
    if(error){button.disabled=false;notify("Bildiriş oxunmadı: "+error.message);return;}
    await refreshNotificationCount(session);
   }
-  await showDiscover(button.dataset.openPerson);
+  await showPublicProfile(button.dataset.openPerson);
  }));
  list.querySelectorAll("[data-open-post]").forEach(button=>button.addEventListener("click",async()=>{
   button.disabled=true;
@@ -882,6 +882,45 @@ async function showMarket() {
   }));
 }
 
+async function showPublicProfile(profileId) {
+  const supabase=await supabasePromise;
+  const {data:{session}}=await supabase.auth.getSession();
+  if(!profileId)return;
+  if(session?.user?.id===profileId){await showProfile();return;}
+  const content=document.querySelector(".content");
+  content.innerHTML='<div class="profile-page"><div class="section-heading"><h2>İstifadəçi profili</h2><button class="text-btn" id="publicProfileBack">← Kəşf et</button></div><div class="empty-card">Profil yüklənir...</div></div>';
+  document.getElementById("publicProfileBack").addEventListener("click",()=>showDiscover());
+  const {data:profile,error}=await supabase.from("profiles").select("id,full_name,username,bio,role,created_at").eq("id",profileId).maybeSingle();
+  if(error||!profile){content.querySelector(".empty-card").textContent="Profil tapılmadı və ya göstərmək mümkün deyil.";return;}
+  const [{count:followerCount,error:followerError},{count:followingCount,error:followingError},{data:posts,error:postsError}]=await Promise.all([
+    supabase.from("follows").select("follower_id",{count:"exact",head:true}).eq("following_id",profileId),
+    supabase.from("follows").select("following_id",{count:"exact",head:true}).eq("follower_id",profileId),
+    supabase.from("posts").select("id,author_id,caption,media_url,created_at").eq("author_id",profileId).order("created_at",{ascending:false}).limit(60)
+  ]);
+  if(followerError||followingError||postsError){notify("Profil məlumatlarının bir hissəsini yükləmək olmadı.");}
+  let isFollowing=false;
+  if(session?.user){const {data}=await supabase.from("follows").select("following_id").eq("follower_id",session.user.id).eq("following_id",profileId).maybeSingle();isFollowing=!!data;}
+  const name=profile.full_name||"BAZAR istifadəçisi";
+  content.innerHTML=`<div class="profile-page">
+    <div class="section-heading"><div><h2>İstifadəçi profili</h2><p class="muted">BAZAR icmasının üzvü</p></div><button class="text-btn" id="publicProfileBack">← Kəşf et</button></div>
+    <section class="profile-card"><div class="profile-cover"></div><div class="profile-avatar">${escapeHtml(name.trim().charAt(0).toUpperCase()||"B")}</div>
+    <div class="profile-summary"><h2>${escapeHtml(name)}</h2><p>@${escapeHtml(profile.username||"istifadəçi")}</p><span class="profile-role">${profile.role==="seller"?"Satıcı": "İstifadəçi"}</span><p>${escapeHtml(profile.bio||"")}</p>
+    <div class="profile-stats"><span><strong>${posts?.length||0}</strong> paylaşım</span><span><strong>${followerCount||0}</strong> izləyici</span><span><strong>${followingCount||0}</strong> izlədiyi</span></div>
+    ${session?.user?`<div class="profile-actions"><button class="follow-btn ${isFollowing?"following":""}" id="publicFollow">${isFollowing?"İzləyirsən":"İzlə"}</button><button class="message-btn" id="publicMessage">Mesaj yaz</button></div>`:'<p class="muted">İzləmək və mesaj yazmaq üçün daxil ol.</p>'}</div></section>
+    <h3>Paylaşımlar</h3><div class="public-posts">${posts?.length?posts.map(post=>{
+      const media=post.media_url?(/\\.(mp4|webm)(\\?|$)/i.test(post.media_url)?'<video class="post-media" src="'+escapeAttr(post.media_url)+'" controls playsinline></video>':'<img class="post-media" src="'+escapeAttr(post.media_url)+'" alt="Paylaşım şəkli" loading="lazy">'):"";
+      return '<article class="post-card live-post"><small>'+new Date(post.created_at).toLocaleString("az-AZ")+'</small>'+(post.caption?'<p class="post-copy">'+escapeHtml(post.caption)+'</p>':"")+media+'</article>';
+    }).join(""):'<div class="empty-card"><h3>Hələ paylaşım yoxdur</h3><p>Bu istifadəçinin paylaşımları burada görünəcək.</p></div>'}</div></div>`;
+  document.getElementById("publicProfileBack").addEventListener("click",()=>showDiscover());
+  const followButton=document.getElementById("publicFollow");
+  if(followButton)followButton.addEventListener("click",async()=>{
+    followButton.disabled=true;
+    const result=isFollowing?await supabase.from("follows").delete().eq("follower_id",session.user.id).eq("following_id",profileId):await supabase.from("follows").insert({follower_id:session.user.id,following_id:profileId});
+    if(result.error)notify("İzləmə əməliyyatı alınmadı: "+result.error.message);
+    else await showPublicProfile(profileId);
+  });
+  document.getElementById("publicMessage")?.addEventListener("click",()=>openDirectMessage(profileId).catch(error=>notify(error.message)));
+}
 async function showDiscover(focusPersonId = null) {
   const supabase = await supabasePromise;
   const { data: { session } } = await supabase.auth.getSession();
@@ -912,7 +951,7 @@ async function showDiscover(focusPersonId = null) {
         <strong>${escapeHtml(name)}</strong><small>${p.username?"@"+escapeHtml(p.username):"İstifadəçi"}</small>
         <p>${escapeHtml(p.bio||"BAZAR icmasının üzvü")}</p>
         <span class="person-count">${counts[p.id]||0} izləyici</span>
-        ${currentId?`<button class="follow-btn ${following.has(p.id)?"following":""}" data-follow-id="${p.id}">${following.has(p.id)?"İzləyirsən":"İzlə"}</button><button class="message-btn" data-message-id="${p.id}">Mesaj yaz</button>`:'<button class="follow-btn" data-login-follow>Daxil ol və izlə</button>'}
+        ${`<button class="outline-btn" data-open-public-profile="${p.id}">Profilə bax</button>`}${currentId?`<button class="follow-btn ${following.has(p.id)?"following":""}" data-follow-id="${p.id}">${following.has(p.id)?"İzləyirsən":"İzlə"}</button><button class="message-btn" data-message-id="${p.id}">Mesaj yaz</button>`:'<button class="follow-btn" data-login-follow>Daxil ol və izlə</button>'}
       </article>`;
     }).join(""):'<div class="empty-card"><h3>Hələ istifadəçi yoxdur</h3><p>Yeni üzvlər qoşulduqca burada görünəcəklər.</p></div>'}</div></div>`;
   document.getElementById("discoverBack").addEventListener("click",()=>location.reload());
@@ -925,6 +964,7 @@ async function showDiscover(focusPersonId = null) {
     const term=event.target.value.trim().toLowerCase();
     document.querySelectorAll(".person-card").forEach(card=>card.hidden=!card.dataset.personName.includes(term));
   });
+  content.querySelectorAll("[data-open-public-profile]").forEach(btn=>btn.addEventListener("click",()=>showPublicProfile(btn.dataset.openPublicProfile).catch(error=>notify(error.message))));
   content.querySelectorAll("[data-login-follow]").forEach(btn=>btn.addEventListener("click",()=>openAuth("login")));
   content.querySelectorAll("[data-message-id]").forEach(btn=>btn.addEventListener("click",()=>openDirectMessage(btn.dataset.messageId).catch(error=>notify(error.message))));
   content.querySelectorAll("[data-follow-id]").forEach(btn=>btn.addEventListener("click",async()=>{
