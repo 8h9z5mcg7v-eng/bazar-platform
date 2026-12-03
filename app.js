@@ -177,11 +177,70 @@ async function sendPasswordReset() {
 
 ensureAuthDialog();
 document.getElementById("registerButton").addEventListener("click", () => openAuth("signup"));
+async function showProfile() {
+  const supabase = await supabasePromise;
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) { openAuth("login"); return; }
+  const user = session.user;
+  let { data: profile, error } = await supabase.from("profiles")
+    .select("id,full_name,username,avatar_url,bio,role,created_at")
+    .eq("id", user.id).maybeSingle();
+  if (error) { notify("Profil məlumatlarını yükləmək olmadı: " + error.message); return; }
+  if (!profile) {
+    const { error: insertError } = await supabase.from("profiles").insert({
+      id: user.id, full_name: user.user_metadata?.full_name || "", role: "customer"
+    });
+    if (insertError) { notify("Profil yaratmaq olmadı: " + insertError.message); return; }
+    ({ data: profile, error } = await supabase.from("profiles")
+      .select("id,full_name,username,avatar_url,bio,role,created_at").eq("id", user.id).single());
+    if (error) { notify(error.message); return; }
+  }
+  const content = document.querySelector(".content");
+  content.innerHTML = `
+    <div class="profile-page">
+      <div class="section-heading"><div><h2>Profilim</h2><p class="muted">BAZAR hesabını idarə et</p></div><button class="text-btn" id="backToFeed">← Ana səhifə</button></div>
+      <section class="profile-card">
+        <div class="profile-cover"></div>
+        <div class="profile-avatar">${(profile.full_name || user.email || "B").trim().charAt(0).toUpperCase()}</div>
+        <div class="profile-summary"><h2>${escapeHtml(profile.full_name || "Adını əlavə et")}</h2><p>@${escapeHtml(profile.username || "istifadəçi")}</p><span class="profile-role">${profile.role === "admin" ? "Administrator" : profile.role === "seller" ? "Satıcı" : "İstifadəçi"}</span></div>
+        <form id="profileForm" class="profile-form">
+          <label>Ad və soyad<input id="profileName" maxlength="80" required value="${escapeAttr(profile.full_name || "")}" placeholder="Ad və soyad"></label>
+          <label>İstifadəçi adı<input id="profileUsername" maxlength="30" value="${escapeAttr(profile.username || "")}" placeholder="məs: vuqar123"></label>
+          <label>Haqqımda<textarea id="profileBio" maxlength="300" rows="4" placeholder="Özün haqqında qısa məlumat yaz...">${escapeHtml(profile.bio || "")}</textarea></label>
+          <label>E-poçt<input value="${escapeAttr(user.email || "")}" disabled></label>
+          <button class="primary-btn" id="saveProfile" type="submit">Məlumatları yadda saxla</button>
+          <p id="profileMessage" class="profile-message" role="status"></p>
+        </form>
+      </section>
+    </div>`;
+  document.getElementById("backToFeed").addEventListener("click", () => location.reload());
+  document.getElementById("profileForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const save = document.getElementById("saveProfile");
+    const message = document.getElementById("profileMessage");
+    const full_name = document.getElementById("profileName").value.trim();
+    const username = document.getElementById("profileUsername").value.trim().toLowerCase().replace(/^@/, "");
+    const bio = document.getElementById("profileBio").value.trim();
+    if (!full_name) { message.textContent = "Ad və soyad boş qala bilməz."; return; }
+    if (username && !/^[a-z0-9_.]{3,30}$/.test(username)) {
+      message.textContent = "İstifadəçi adı 3-30 simvol olmalı, yalnız latın hərfləri, rəqəm, nöqtə və _ qəbul edir."; return;
+    }
+    save.disabled = true; save.textContent = "Yadda saxlanılır..."; message.textContent = "";
+    const { error: saveError } = await supabase.from("profiles").update({ full_name, username: username || null, bio: bio || null }).eq("id", user.id);
+    save.disabled = false; save.textContent = "Məlumatları yadda saxla";
+    if (saveError) message.textContent = saveError.code === "23505" ? "Bu istifadəçi adı artıq götürülüb." : "Yadda saxlamaq olmadı: " + saveError.message;
+    else { message.textContent = "Profil məlumatların yadda saxlanıldı."; document.querySelector(".profile-summary h2").textContent = full_name; document.querySelector(".profile-summary p").textContent = "@" + (username || "istifadəçi"); document.querySelector(".profile-avatar").textContent = full_name.charAt(0).toUpperCase(); }
+  });
+}
+function escapeHtml(value) { return String(value).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch])); }
+function escapeAttr(value) { return escapeHtml(value); }
+
 document.querySelectorAll("[data-view]").forEach(item => item.addEventListener("click", event => {
   event.preventDefault();
   const view = item.dataset.view;
-  if (view === "profile" || view === "sell") {
-    supabasePromise.then(s => s.auth.getSession()).then(({ data }) => data.session ? notify("Bu bölmə növbəti mərhələdə aktivləşdiriləcək.") : openAuth("login")).catch(() => openAuth("login"));
+  if (view === "profile") { showProfile().catch(error => notify(error.message)); return; }
+  if (view === "sell") {
+    supabasePromise.then(s => s.auth.getSession()).then(({ data }) => data.session ? notify("Satıcı kabineti növbəti mərhələdə hazırlanacaq.") : openAuth("login")).catch(() => openAuth("login"));
     return;
   }
   const labels = { feed:"Ana səhifə", discover:"Kəşf et", market:"Mağazalar", saved:"Yadda saxlanılanlar" };
