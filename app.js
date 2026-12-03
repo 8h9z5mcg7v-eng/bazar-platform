@@ -890,7 +890,7 @@ async function showPublicProfile(profileId) {
   const content=document.querySelector(".content");
   content.innerHTML='<div class="profile-page"><div class="section-heading"><h2>İstifadəçi profili</h2><button class="text-btn" id="publicProfileBack">← Kəşf et</button></div><div class="empty-card">Profil yüklənir...</div></div>';
   document.getElementById("publicProfileBack").addEventListener("click",()=>showDiscover());
-  const {data:profile,error}=await supabase.from("profiles").select("id,full_name,username,bio,role,created_at").eq("id",profileId).maybeSingle();
+  const {data:profile,error}=await supabase.from("profiles").select("id,full_name,username,avatar_url,bio,role,created_at").eq("id",profileId).maybeSingle();
   if(error||!profile){content.querySelector(".empty-card").textContent="Profil tapılmadı və ya göstərmək mümkün deyil.";return;}
   const [{count:followerCount,error:followerError},{count:followingCount,error:followingError},{data:posts,error:postsError}]=await Promise.all([
     supabase.from("follows").select("follower_id",{count:"exact",head:true}).eq("following_id",profileId),
@@ -903,7 +903,7 @@ async function showPublicProfile(profileId) {
   const name=profile.full_name||"BAZAR istifadəçisi";
   content.innerHTML=`<div class="profile-page">
     <div class="section-heading"><div><h2>İstifadəçi profili</h2><p class="muted">BAZAR icmasının üzvü</p></div><button class="text-btn" id="publicProfileBack">← Kəşf et</button></div>
-    <section class="profile-card"><div class="profile-cover"></div><div class="profile-avatar">${escapeHtml(name.trim().charAt(0).toUpperCase()||"B")}</div>
+    <section class="profile-card"><div class="profile-cover"></div><div class="profile-avatar">${profile.avatar_url?`<img src="${escapeAttr(profile.avatar_url)}" alt="Şəkil">`:escapeHtml(name.trim().charAt(0).toUpperCase()||"B")}</div>
     <div class="profile-summary"><h2>${escapeHtml(name)}</h2><p>@${escapeHtml(profile.username||"istifadəçi")}</p><span class="profile-role">${profile.role==="seller"?"Satıcı": "İstifadəçi"}</span><p>${escapeHtml(profile.bio||"")}</p>
     <div class="profile-stats"><span><strong>${posts?.length||0}</strong> paylaşım</span><span><strong>${followerCount||0}</strong> izləyici</span><span><strong>${followingCount||0}</strong> izlədiyi</span></div>
     ${session?.user?`<div class="profile-actions"><button class="follow-btn ${isFollowing?"following":""}" id="publicFollow">${isFollowing?"İzləyirsən":"İzlə"}</button><button class="message-btn" id="publicMessage">Mesaj yaz</button></div>`:'<p class="muted">İzləmək və mesaj yazmaq üçün daxil ol.</p>'}</div></section>
@@ -1100,9 +1100,9 @@ async function showProfile() {
       <div class="section-heading"><div><h2>Profilim</h2><p class="muted">BAZAR hesabını idarə et</p></div><button class="text-btn" id="backToFeed">← Ana səhifə</button></div>
       <section class="profile-card">
         <div class="profile-cover"></div>
-        <div class="profile-avatar">${(profile.full_name || user.email || "B").trim().charAt(0).toUpperCase()}</div>
+        <div class="profile-avatar">${profile.avatar_url?`<img src="${escapeAttr(profile.avatar_url)}" alt="Profil şəkli">`:(profile.full_name || user.email || "B").trim().charAt(0).toUpperCase()}</div>
         <div class="profile-summary"><h2>${escapeHtml(profile.full_name || "Adını əlavə et")}</h2><p>@${escapeHtml(profile.username || "istifadəçi")}</p><span class="profile-role">${profile.role === "admin" ? "Administrator" : profile.role === "seller" ? "Satıcı" : "İstifadəçi"}</span></div>
-        <button type="button" class="outline-btn" id="openSavedPosts">★ Yadda saxlanılan paylaşımlar</button>
+        <label class="outline-btn avatar-upload-label" for="profileAvatarInput">📷 Profil şəklini dəyiş<input id="profileAvatarInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden></label><button type="button" class="outline-btn" id="openSavedPosts">★ Yadda saxlanılan paylaşımlar</button>
         <form id="profileForm" class="profile-form">
           <label>Ad və soyad<input id="profileName" maxlength="80" required value="${escapeAttr(profile.full_name || "")}" placeholder="Ad və soyad"></label>
           <label>İstifadəçi adı<input id="profileUsername" maxlength="30" value="${escapeAttr(profile.username || "")}" placeholder="məs: vuqar123"></label>
@@ -1115,6 +1115,16 @@ async function showProfile() {
     </div>`;
   document.getElementById("backToFeed").addEventListener("click", () => location.reload());
   document.getElementById("openSavedPosts").addEventListener("click", () => showSavedPosts().catch(error => notify(error.message)));
+  document.getElementById("profileAvatarInput").addEventListener("change", async event => {
+    const file=event.target.files?.[0]; if(!file)return;
+    const input=event.target; input.disabled=true;
+    try {
+      const url=await uploadBazarMedia(supabase,user.id,file,"avatars");
+      const {error:avatarError}=await supabase.from("profiles").update({avatar_url:url}).eq("id",user.id);
+      if(avatarError)throw avatarError;
+      notify("Profil şəklin yeniləndi."); await showProfile();
+    } catch(error) { notify("Profil şəklini dəyişmək olmadı: "+error.message); input.disabled=false; }
+  });
   document.getElementById("profileForm").addEventListener("submit", async event => {
     event.preventDefault();
     const save = document.getElementById("saveProfile");
