@@ -180,8 +180,18 @@ async function showNotifications(){
   const icon={like:"♥",comment:"♧",follow:"＋",shop_follow:"▦",message:"✉",order:"🛍",order_status:"📦"}[row.type]||"✦";
   const statusNames={pending:"Yeni",confirmed:"Təsdiqləndi",shipped:"Göndərildi",completed:"Tamamlandı",cancelled:"Ləğv edildi"};
   const message=row.type==="order_status"?"Sifarişinin statusu dəyişdi: "+(statusNames[row.order_status]||row.order_status):labels[row.type]||"səninlə əlaqə qurdu.";
-  return '<article class="notification-card '+(row.read_at?"":"unread")+'" data-notification="'+row.id+'"><span class="notification-icon">'+icon+'</span><div class="notification-copy"><p>'+(row.type==="order_status"?"<strong>BAZAR sifarişi</strong> ": "<strong>"+escapeHtml(name)+"</strong> ")+escapeHtml(message)+'</p><small>'+new Date(row.created_at).toLocaleString("az-AZ")+'</small></div>'+(row.read_at?'<span class="notification-read">Oxunub</span>':'<button class="notification-mark" data-mark-notification="'+row.id+'">Oxundu</button>')+((row.order_id && (row.type==="order" || row.type==="order_status"))?'<button class="notification-open-order" data-open-order="'+escapeAttr(row.order_id)+'" data-notification-id="'+row.id+'">Sifarişə bax</button>':"")+((row.type==="message" && row.conversation_id)?'<button class="notification-open-order" data-open-message="'+escapeAttr(row.conversation_id)+'" data-notification-id="'+row.id+'">Mesaja bax</button>':"")+((row.post_id && (row.type==="like" || row.type==="comment"))?'<button class="notification-open-order" data-open-post="'+escapeAttr(row.post_id)+'" data-notification-id="'+row.id+'" data-post-notification-type="'+row.type+'">Paylaşıma bax</button>':"")+'</article>';
+  return '<article class="notification-card '+(row.read_at?"":"unread")+'" data-notification="'+row.id+'"><span class="notification-icon">'+icon+'</span><div class="notification-copy"><p>'+(row.type==="order_status"?"<strong>BAZAR sifarişi</strong> ": "<strong>"+escapeHtml(name)+"</strong> ")+escapeHtml(message)+'</p><small>'+new Date(row.created_at).toLocaleString("az-AZ")+'</small></div>'+(row.read_at?'<span class="notification-read">Oxunub</span>':'<button class="notification-mark" data-mark-notification="'+row.id+'">Oxundu</button>')+((row.order_id && (row.type==="order" || row.type==="order_status"))?'<button class="notification-open-order" data-open-order="'+escapeAttr(row.order_id)+'" data-notification-id="'+row.id+'">Sifarişə bax</button>':"")+((row.type==="message" && row.conversation_id)?'<button class="notification-open-order" data-open-message="'+escapeAttr(row.conversation_id)+'" data-notification-id="'+row.id+'">Mesaja bax</button>':"")+((row.post_id && (row.type==="like" || row.type==="comment"))?'<button class="notification-open-order" data-open-post="'+escapeAttr(row.post_id)+'" data-notification-id="'+row.id+'" data-post-notification-type="'+row.type+'">Paylaşıma bax</button>':"")+(((row.type==="follow" || row.type==="shop_follow") && row.actor_id)?'<button class="notification-open-order" data-open-person="'+escapeAttr(row.actor_id)+'" data-notification-id="'+row.id+'">Profilə bax</button>':"")+'</article>';
  }).join("")+'</div>';
+ list.querySelectorAll("[data-open-person]").forEach(button=>button.addEventListener("click",async()=>{
+  button.disabled=true;
+  const card=button.closest("[data-notification]");
+  if(card?.classList.contains("unread")){
+   const {error}=await supabase.from("notifications").update({read_at:new Date().toISOString()}).eq("id",button.dataset.notificationId).eq("recipient_id",session.user.id);
+   if(error){button.disabled=false;notify("Bildiriş oxunmadı: "+error.message);return;}
+   await refreshNotificationCount(session);
+  }
+  await showDiscover(button.dataset.openPerson);
+ }));
  list.querySelectorAll("[data-open-post]").forEach(button=>button.addEventListener("click",async()=>{
   button.disabled=true;
   const card=button.closest("[data-notification]");
@@ -872,7 +882,7 @@ async function showMarket() {
   }));
 }
 
-async function showDiscover() {
+async function showDiscover(focusPersonId = null) {
   const supabase = await supabasePromise;
   const { data: { session } } = await supabase.auth.getSession();
   const content = document.querySelector(".content");
@@ -897,7 +907,7 @@ async function showDiscover() {
     <label class="discover-search"><span>⌕</span><input id="peopleSearch" type="search" placeholder="Ad və ya istifadəçi adı axtar"></label>
     <div class="people-grid" id="peopleGrid">${users.length?users.map(p=>{
       const name=p.full_name||"BAZAR istifadəçisi";
-      return `<article class="person-card" data-person-name="${escapeAttr((name+" "+(p.username||"")+" "+(p.bio||"")).toLowerCase())}">
+      return `<article class="person-card" data-person-id="${p.id}" data-person-name="${escapeAttr((name+" "+(p.username||"")+" "+(p.bio||"")).toLowerCase())}">
         <div class="person-avatar">${escapeHtml(name.trim().charAt(0).toUpperCase()||"B")}</div>
         <strong>${escapeHtml(name)}</strong><small>${p.username?"@"+escapeHtml(p.username):"İstifadəçi"}</small>
         <p>${escapeHtml(p.bio||"BAZAR icmasının üzvü")}</p>
@@ -906,6 +916,11 @@ async function showDiscover() {
       </article>`;
     }).join(""):'<div class="empty-card"><h3>Hələ istifadəçi yoxdur</h3><p>Yeni üzvlər qoşulduqca burada görünəcəklər.</p></div>'}</div></div>`;
   document.getElementById("discoverBack").addEventListener("click",()=>location.reload());
+  if(focusPersonId){
+    const target=content.querySelector('[data-person-id="'+CSS.escape(focusPersonId)+'"]');
+    if(target){target.scrollIntoView({behavior:"smooth",block:"center"});target.classList.add("focused-post");}
+    else notify("Bu istifadəçi kəşf bölməsində tapılmadı.");
+  }
   document.getElementById("peopleSearch").addEventListener("input",event=>{
     const term=event.target.value.trim().toLowerCase();
     document.querySelectorAll(".person-card").forEach(card=>card.hidden=!card.dataset.personName.includes(term));
