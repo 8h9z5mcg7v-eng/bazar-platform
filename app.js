@@ -168,7 +168,7 @@ async function showNotifications(){
   const {error}=await supabase.from("notifications").update({read_at:new Date().toISOString()}).eq("recipient_id",session.user.id).is("read_at",null);
   b.disabled=false;if(error)notify("Bildirişlər yenilənmədi: "+error.message);else{await refreshNotificationCount(session);await showNotifications();}
  });
- const {data:rows,error}=await supabase.from("notifications").select("id,actor_id,type,post_id,shop_id,created_at,read_at").eq("recipient_id",session.user.id).order("created_at",{ascending:false}).limit(60);
+ const {data:rows,error}=await supabase.from("notifications").select("id,actor_id,type,post_id,shop_id,order_id,order_status,conversation_id,created_at,read_at").eq("recipient_id",session.user.id).order("created_at",{ascending:false}).limit(60);
  const list=document.getElementById("notificationsList");
  if(error){list.innerHTML='<div class="empty-card"><p>Bildirişlər yüklənmədi: '+escapeHtml(error.message)+'</p></div>';return;}
  if(!rows?.length){list.innerHTML='<div class="empty-card"><div class="empty-icon">♧</div><h3>Hələ bildiriş yoxdur</h3><p>Yeni mesaj, sifariş, bəyənmə, şərh və izləyici bildirişləri burada görünəcək.</p></div>';return;}
@@ -177,8 +177,10 @@ async function showNotifications(){
  const labels={like:"paylaşımını bəyəndi.",comment:"paylaşımına şərh yazdı.",follow:"səni izləməyə başladı.",shop_follow:"mağazanı izləməyə başladı.",message:"sənə yeni mesaj göndərdi.",order:"mağazana yeni sifariş verdi."};
  list.innerHTML='<div class="notification-list">'+rows.map(row=>{
   const actor=actors[row.actor_id]||{};const name=actor.full_name||actor.username||"BAZAR istifadəçisi";
-  const icon={like:"♥",comment:"♧",follow:"＋",shop_follow:"▦",message:"✉",order:"🛍"}[row.type]||"✦";
-  return '<article class="notification-card '+(row.read_at?"":"unread")+'" data-notification="'+row.id+'"><span class="notification-icon">'+icon+'</span><div class="notification-copy"><p><strong>'+escapeHtml(name)+'</strong> '+(labels[row.type]||"səninlə əlaqə qurdu.")+'</p><small>'+new Date(row.created_at).toLocaleString("az-AZ")+'</small></div>'+(row.read_at?'<span class="notification-read">Oxunub</span>':'<button class="notification-mark" data-mark-notification="'+row.id+'">Oxundu</button>')+'</article>';
+  const icon={like:"♥",comment:"♧",follow:"＋",shop_follow:"▦",message:"✉",order:"🛍",order_status:"📦"}[row.type]||"✦";
+  const statusNames={pending:"Yeni",confirmed:"Təsdiqləndi",shipped:"Göndərildi",completed:"Tamamlandı",cancelled:"Ləğv edildi"};
+  const message=row.type==="order_status"?"Sifarişinin statusu dəyişdi: "+(statusNames[row.order_status]||row.order_status):labels[row.type]||"səninlə əlaqə qurdu.";
+  return '<article class="notification-card '+(row.read_at?"":"unread")+'" data-notification="'+row.id+'"><span class="notification-icon">'+icon+'</span><div class="notification-copy"><p>'+(row.type==="order_status"?"<strong>BAZAR sifarişi</strong> ": "<strong>"+escapeHtml(name)+"</strong> ")+escapeHtml(message)+'</p><small>'+new Date(row.created_at).toLocaleString("az-AZ")+'</small></div>'+(row.read_at?'<span class="notification-read">Oxunub</span>':'<button class="notification-mark" data-mark-notification="'+row.id+'">Oxundu</button>')+'</article>';
  }).join("")+'</div>';
  list.querySelectorAll("[data-mark-notification]").forEach(button=>button.addEventListener("click",async()=>{
   button.disabled=true;const {error}=await supabase.from("notifications").update({read_at:new Date().toISOString()}).eq("id",button.dataset.markNotification).eq("recipient_id",session.user.id);
