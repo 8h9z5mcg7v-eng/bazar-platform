@@ -121,6 +121,7 @@ async function refreshAuthUI(session) {
     }
   }
   await refreshUnreadCount(session);
+  await refreshNotificationCount(session);
 }
 async function refreshUnreadCount(sessionOverride) {
   const supabase = await supabasePromise;
@@ -147,6 +148,45 @@ async function refreshUnreadCount(sessionOverride) {
   });
   if (bell) bell.setAttribute("aria-label", unread ? unread + " oxunmamış mesaj" : "Mesajlar");
 }
+
+async function refreshNotificationCount(sessionOverride) {
+ const badge=document.getElementById("notificationCount"); if(!badge)return;
+ const supabase=await supabasePromise; let session=sessionOverride;
+ if(session===undefined){const r=await supabase.auth.getSession();session=r.data.session;}
+ if(!session?.user){badge.hidden=true;badge.textContent="0";return;}
+ const {count,error}=await supabase.from("notifications").select("id",{count:"exact",head:true}).eq("recipient_id",session.user.id).is("read_at",null);
+ if(error)return; badge.textContent=count>99?"99+":String(count||0);badge.hidden=!count;
+}
+async function showNotifications(){
+ const supabase=await supabasePromise;const {data:{session}}=await supabase.auth.getSession();
+ if(!session){openAuth("login");return;}
+ const content=document.querySelector(".content");
+ content.innerHTML='<div class="notifications-page"><div class="section-heading"><div><h2>Bildirişlər</h2><p class="muted">Bəyənmələr, şərhlər və yeni izləyicilər</p></div><button class="text-btn" id="notificationsBack">← Ana səhifə</button></div><div class="notifications-toolbar"><span>Son yeniliklər</span><button class="text-btn" id="markAllNotifications">Hamısını oxunmuş et</button></div><div id="notificationsList"><div class="empty-card"><p>Bildirişlər yüklənir...</p></div></div></div>';
+ document.getElementById("notificationsBack").addEventListener("click",()=>location.reload());
+ document.getElementById("markAllNotifications").addEventListener("click",async e=>{
+  const b=e.currentTarget;b.disabled=true;
+  const {error}=await supabase.from("notifications").update({read_at:new Date().toISOString()}).eq("recipient_id",session.user.id).is("read_at",null);
+  b.disabled=false;if(error)notify("Bildirişlər yenilənmədi: "+error.message);else{await refreshNotificationCount(session);await showNotifications();}
+ });
+ const {data:rows,error}=await supabase.from("notifications").select("id,actor_id,type,post_id,shop_id,created_at,read_at").eq("recipient_id",session.user.id).order("created_at",{ascending:false}).limit(60);
+ const list=document.getElementById("notificationsList");
+ if(error){list.innerHTML='<div class="empty-card"><p>Bildirişlər yüklənmədi: '+escapeHtml(error.message)+'</p></div>';return;}
+ if(!rows?.length){list.innerHTML='<div class="empty-card"><div class="empty-icon">♧</div><h3>Hələ bildiriş yoxdur</h3><p>Paylaşımların bəyənildikdə, şərh yazıldıqda və səni izlədikdə burada görünəcək.</p></div>';return;}
+ const ids=[...new Set(rows.map(x=>x.actor_id).filter(Boolean))];let actors={};
+ if(ids.length){const {data}=await supabase.from("profiles").select("id,full_name,username").in("id",ids);actors=Object.fromEntries((data||[]).map(x=>[x.id,x]));}
+ const labels={like:"paylaşımını bəyəndi.",comment:"paylaşımına şərh yazdı.",follow:"səni izləməyə başladı.",shop_follow:"mağazanı izləməyə başladı."};
+ list.innerHTML='<div class="notification-list">'+rows.map(row=>{
+  const actor=actors[row.actor_id]||{};const name=actor.full_name||actor.username||"BAZAR istifadəçisi";
+  const icon={like:"♥",comment:"♧",follow:"＋",shop_follow:"▦"}[row.type]||"✦";
+  return '<article class="notification-card '+(row.read_at?"":"unread")+'" data-notification="'+row.id+'"><span class="notification-icon">'+icon+'</span><div class="notification-copy"><p><strong>'+escapeHtml(name)+'</strong> '+(labels[row.type]||"səninlə əlaqə qurdu.")+'</p><small>'+new Date(row.created_at).toLocaleString("az-AZ")+'</small></div>'+(row.read_at?'<span class="notification-read">Oxunub</span>':'<button class="notification-mark" data-mark-notification="'+row.id+'">Oxundu</button>')+'</article>';
+ }).join("")+'</div>';
+ list.querySelectorAll("[data-mark-notification]").forEach(button=>button.addEventListener("click",async()=>{
+  button.disabled=true;const {error}=await supabase.from("notifications").update({read_at:new Date().toISOString()}).eq("id",button.dataset.markNotification).eq("recipient_id",session.user.id);
+  if(error){button.disabled=false;notify("Bildiriş oxunmadı: "+error.message);}else{await refreshNotificationCount(session);await showNotifications();}
+ }));
+ await refreshNotificationCount(session);
+}
+
 async function submitAuth(event) {
   event.preventDefault();
   const supabase = await supabasePromise;
@@ -1031,6 +1071,7 @@ document.querySelectorAll("[data-view]").forEach(item => item.addEventListener("
   if (view === "sell") { showSellerCabinet().catch(error => notify(error.message)); return; }
   if (view === "admin") { showAdminPanel().catch(error => notify(error.message)); return; }
   if (view === "messages") { showMessages().catch(error => notify(error.message)); return; }
+  if (view === "notifications") { showNotifications().catch(error => notify(error.message)); return; }
   if (view === "market") { showMarket().catch(error => notify(error.message)); return; }
   if (view === "orders") { showOrders().catch(error => notify(error.message)); return; }
   if (view === "cart") { showCart().catch(error => notify(error.message)); return; }
