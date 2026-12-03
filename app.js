@@ -110,6 +110,15 @@ async function refreshAuthUI(session) {
       button.title = "";
     }
   }
+  const adminLink = document.getElementById("adminMenuLink");
+  if (adminLink) {
+    adminLink.hidden = true;
+    if (session?.user) {
+      const supabase = await supabasePromise;
+      const { data: profile } = await supabase.from("profiles").select("role").eq("id", session.user.id).maybeSingle();
+      adminLink.hidden = profile?.role !== "admin";
+    }
+  }
   await refreshUnreadCount(session);
 }
 async function refreshUnreadCount(sessionOverride) {
@@ -422,6 +431,58 @@ async function showSellerCabinet() {
   });
 }
 
+
+
+async function showAdminPanel() {
+  const supabase = await supabasePromise;
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) { openAuth("login"); return; }
+  const { data: profile, error: profileError } = await supabase.from("profiles")
+    .select("role").eq("id", session.user.id).maybeSingle();
+  if (profileError || profile?.role !== "admin") {
+    notify("Bu bölməyə yalnız administrator daxil ola bilər.");
+    return;
+  }
+  const content = document.querySelector(".content");
+  content.innerHTML = '<div class="seller-page"><div class="section-heading"><div><h2>Admin paneli</h2><p class="muted">Mağaza və məhsul müraciətlərini idarə et</p></div><button class="text-btn" id="adminBack">← Ana səhifə</button></div><div id="adminContent"><p class="muted">Müraciətlər yüklənir...</p></div></div>';
+  document.getElementById("adminBack").addEventListener("click", () => location.reload());
+  const target = document.getElementById("adminContent");
+  const [{ data: shops, error: shopsError }, { data: products, error: productsError }] = await Promise.all([
+    supabase.from("shops").select("id,owner_id,name,description,status,created_at").eq("status","pending").order("created_at",{ascending:true}),
+    supabase.from("products").select("id,shop_id,name,price,category,status,created_at").eq("status","pending").order("created_at",{ascending:true})
+  ]);
+  if (shopsError || productsError) {
+    target.innerHTML = '<div class="empty-card">Müraciətləri yükləmək olmadı: ' + escapeHtml((shopsError || productsError).message) + '</div>';
+    return;
+  }
+  const ownerIds = [...new Set((shops || []).map(s => s.owner_id))];
+  const shopIds = [...new Set((products || []).map(p => p.shop_id))];
+  const [{ data: owners }, { data: productShops }] = await Promise.all([
+    ownerIds.length ? supabase.from("profiles").select("id,full_name").in("id",ownerIds) : Promise.resolve({data:[]}),
+    shopIds.length ? supabase.from("shops").select("id,name").in("id",shopIds) : Promise.resolve({data:[]})
+  ]);
+  const ownerMap = Object.fromEntries((owners || []).map(p => [p.id,p.full_name || "İstifadəçi"]));
+  const shopMap = Object.fromEntries((productShops || []).map(s => [s.id,s.name]));
+  const shopMarkup = (shops || []).length ? shops.map(s => '<article class="seller-product admin-request"><div><strong>' + escapeHtml(s.name) + '</strong><small>' + escapeHtml(s.description || "Təsvir yoxdur") + ' · Sahib: ' + escapeHtml(ownerMap[s.owner_id] || "İstifadəçi") + '</small><small>' + new Date(s.created_at).toLocaleString("az-AZ") + '</small></div><div class="admin-actions"><button class="primary-btn" data-shop-approve="' + s.id + '">Təsdiqlə</button><button class="outline-btn" data-shop-reject="' + s.id + '">Rədd et</button></div></article>').join("") : '<p class="muted">Gözləyən mağaza müraciəti yoxdur.</p>';
+  const productMarkup = (products || []).length ? products.map(p => '<article class="seller-product admin-request"><div><strong>' + escapeHtml(p.name) + '</strong><small>' + Number(p.price).toFixed(2) + ' AZN · ' + escapeHtml(p.category || "Kateqoriyasız") + ' · Mağaza: ' + escapeHtml(shopMap[p.shop_id] || "Mağaza") + '</small></div><div class="admin-actions"><button class="primary-btn" data-product-approve="' + p.id + '">Təsdiqlə</button><button class="outline-btn" data-product-reject="' + p.id + '">Rədd et</button></div></article>').join("") : '<p class="muted">Gözləyən məhsul yoxdur.</p>';
+  target.innerHTML = '<section class="seller-card"><h3>Mağaza müraciətləri (' + (shops || []).length + ')</h3>' + shopMarkup + '</section><section class="seller-card"><h3>Məhsul müraciətləri (' + (products || []).length + ')</h3>' + productMarkup + '</section>';
+  target.querySelectorAll("[data-shop-approve],[data-shop-reject]").forEach(button => button.addEventListener("click", async () => {
+    const id = button.dataset.shopApprove || button.dataset.shopReject;
+    const status = button.dataset.shopApprove ? "approved" : "rejected";
+    button.disabled = true;
+    const { error } = await supabase.from("shops").update({status}).eq("id",id);
+    if (error) { notify("Mağaza statusu dəyişmədi: " + error.message); button.disabled = false; }
+    else { notify(status === "approved" ? "Mağaza təsdiqləndi." : "Mağaza rədd edildi."); await showAdminPanel(); }
+  }));
+  target.querySelectorAll("[data-product-approve],[data-product-reject]").forEach(button => button.addEventListener("click", async () => {
+    const id = button.dataset.productApprove || button.dataset.productReject;
+    const status = button.dataset.productApprove ? "approved" : "rejected";
+    button.disabled = true;
+    const { error } = await supabase.from("products").update({status}).eq("id",id);
+    if (error) { notify("Məhsul statusu dəyişmədi: " + error.message); button.disabled = false; }
+    else { notify(status === "approved" ? "Məhsul təsdiqləndi." : "Məhsul rədd edildi."); await showAdminPanel(); }
+  }));
+}
 
 
 async function placeProductOrder(productId) {
@@ -842,6 +903,7 @@ document.querySelectorAll("[data-view]").forEach(item => item.addEventListener("
   if (view === "profile") { showProfile().catch(error => notify(error.message)); return; }
   if (view === "discover") { showDiscover().catch(error => notify(error.message)); return; }
   if (view === "sell") { showSellerCabinet().catch(error => notify(error.message)); return; }
+  if (view === "admin") { showAdminPanel().catch(error => notify(error.message)); return; }
   if (view === "messages") { showMessages().catch(error => notify(error.message)); return; }
   if (view === "market") { showMarket().catch(error => notify(error.message)); return; }
   if (view === "orders") { showOrders().catch(error => notify(error.message)); return; }
