@@ -32,3 +32,10 @@
 .chat-compose textarea{flex:1;min-width:0;resize:vertical;border:1px solid #dfe4e9;border-radius:10px;padding:11px;font:inherit;font-size:13px}
 .chat-compose .primary-btn{min-height:42px}
 @media(max-width:650px){.messages-page{margin:0}.chat-compose{padding:9px}.chat-compose .primary-btn{padding:11px}.conversation-row{padding:10px}}
+
+.messages-bell{position:relative}
+.unread-count{display:inline-flex;align-items:center;justify-content:center;min-width:18px;height:18px;padding:0 5px;border-radius:20px;background:#e85e48;color:#fff;font-size:10px;font-weight:800;line-height:1}
+.messages-bell .unread-count{position:absolute;top:-5px;right:-5px;border:2px solid #fff}
+.side-unread{margin-left:auto}
+.conversation-row.has-unread .conversation-meta strong{font-weight:850;color:#1d2733}
+.conversation-unread{display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:19px;border-radius:20px;background:#e85e48;color:white;font-size:10px;font-weight:800;padding:0 5px}
