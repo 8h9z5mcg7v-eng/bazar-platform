@@ -177,6 +177,90 @@ async function sendPasswordReset() {
 
 ensureAuthDialog();
 document.getElementById("registerButton").addEventListener("click", () => openAuth("signup"));
+async function showSellerCabinet() {
+  const supabase = await supabasePromise;
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) { openAuth("login"); return; }
+  const user = session.user;
+  const content = document.querySelector(".content");
+  const { data: shops, error } = await supabase.from("shops")
+    .select("id,name,description,status,created_at").eq("owner_id", user.id).order("created_at", { ascending: false });
+  if (error) { notify("Mağaza məlumatlarını yükləmək olmadı: " + error.message); return; }
+  const shop = shops?.[0];
+  if (!shop) {
+    content.innerHTML = `
+      <div class="seller-page"><div class="section-heading"><div><h2>Satışa başla</h2><p class="muted">BAZAR-da öz mağazanı yarat</p></div><button class="text-btn" id="sellerBack">← Ana səhifə</button></div>
+      <section class="seller-card"><div class="seller-icon">＋</div><h2>Öz mağazanı yarat</h2><p class="muted">Mağazan təsdiqləndikdən sonra məhsullarını əlavə edib satışa başlaya biləcəksən.</p>
+      <form id="shopForm" class="seller-form">
+        <label>Mağazanın adı<input id="shopName" maxlength="80" required placeholder="Məs: BAZAR Moda"></label>
+        <label>Mağaza haqqında<textarea id="shopDescription" rows="4" maxlength="500" placeholder="Mağazanda nə satırsan?"></textarea></label>
+        <button class="primary-btn" id="createShop" type="submit">Mağaza üçün müraciət et</button><p id="shopMessage" class="profile-message" role="status"></p>
+      </form></section></div>`;
+    document.getElementById("sellerBack").addEventListener("click", () => location.reload());
+    document.getElementById("shopForm").addEventListener("submit", async event => {
+      event.preventDefault();
+      const button = document.getElementById("createShop");
+      const message = document.getElementById("shopMessage");
+      const name = document.getElementById("shopName").value.trim();
+      const description = document.getElementById("shopDescription").value.trim();
+      if (!name) return;
+      button.disabled = true; button.textContent = "Göndərilir...";
+      const { error: insertError } = await supabase.from("shops").insert({ owner_id: user.id, name, description: description || null, status: "pending" });
+      button.disabled = false; button.textContent = "Mağaza üçün müraciət et";
+      if (insertError) message.textContent = "Müraciət göndərilmədi: " + insertError.message;
+      else showSellerCabinet();
+    });
+    return;
+  }
+  const statusLabel = shop.status === "approved" ? "Təsdiqlənib" : shop.status === "rejected" ? "Rədd edilib" : "Yoxlanılır";
+  let productRows = [];
+  if (shop.status === "approved") {
+    const { data, error: productError } = await supabase.from("products")
+      .select("id,name,price,status,created_at").eq("shop_id", shop.id).order("created_at", { ascending: false });
+    if (productError) { notify("Məhsulları yükləmək olmadı: " + productError.message); return; }
+    productRows = data || [];
+  }
+  content.innerHTML = `
+    <div class="seller-page"><div class="section-heading"><div><h2>Satıcı kabineti</h2><p class="muted">Mağazanı və məhsullarını idarə et</p></div><button class="text-btn" id="sellerBack">← Ana səhifə</button></div>
+    <section class="seller-card">
+      <div class="seller-top"><div class="seller-icon">▦</div><div><h2>${escapeHtml(shop.name)}</h2><p class="muted">${escapeHtml(shop.description || "Mağaza təsviri əlavə edilməyib")}</p></div></div>
+      <span class="seller-status ${shop.status === "approved" ? "approved" : ""}">${statusLabel}</span>
+      ${shop.status === "pending" ? '<p class="seller-note">Mağazan administrator tərəfindən yoxlanılır. Təsdiqdən sonra məhsul əlavə edə biləcəksən.</p>' : ""}
+      ${shop.status === "rejected" ? '<p class="seller-note">Mağaza müraciətin təsdiqlənməyib. Dəstək üçün bizimlə əlaqə saxla.</p>' : ""}
+    </section>
+    ${shop.status === "approved" ? `
+      <section class="seller-card"><h3>Yeni məhsul əlavə et</h3>
+      <form id="productForm" class="seller-form">
+        <label>Məhsulun adı<input id="productName" maxlength="120" required placeholder="Məs: Qadın çantası"></label>
+        <label>Kateqoriya<input id="productCategory" maxlength="60" placeholder="Məs: Moda"></label>
+        <label>Qiymət (AZN)<input id="productPrice" type="number" min="0.01" step="0.01" required placeholder="25.00"></label>
+        <label>Məhsul şəkilinin linki<input id="productImage" type="url" placeholder="https://..."></label>
+        <label>Təsvir<textarea id="productDescription" rows="3" maxlength="1000" placeholder="Məhsul haqqında məlumat"></textarea></label>
+        <button class="primary-btn" id="addProduct" type="submit">Məhsulu yoxlamaya göndər</button><p id="productMessage" class="profile-message" role="status"></p>
+      </form></section>
+      <section class="seller-card"><h3>Məhsullarım</h3>${productRows.length ? productRows.map(p => `<div class="seller-product"><div><strong>${escapeHtml(p.name)}</strong><small>${Number(p.price).toFixed(2)} AZN</small></div><span class="seller-status ${p.status === "approved" ? "approved" : ""}">${p.status === "approved" ? "Aktiv" : p.status === "rejected" ? "Rədd edilib" : "Yoxlanılır"}</span></div>`).join("") : '<p class="muted">Hələ məhsul əlavə etməmisən.</p>'}</section>` : ""}
+    </div>`;
+  document.getElementById("sellerBack").addEventListener("click", () => location.reload());
+  const productForm = document.getElementById("productForm");
+  if (productForm) productForm.addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = document.getElementById("addProduct");
+    const message = document.getElementById("productMessage");
+    const name = document.getElementById("productName").value.trim();
+    const price = Number(document.getElementById("productPrice").value);
+    const image_url = document.getElementById("productImage").value.trim();
+    if (!name || !Number.isFinite(price) || price <= 0) { message.textContent = "Məhsul adı və düzgün qiymət daxil et."; return; }
+    button.disabled = true; button.textContent = "Göndərilir...";
+    const { error: insertError } = await supabase.from("products").insert({
+      shop_id: shop.id, name, price, category: document.getElementById("productCategory").value.trim() || null,
+      image_url: image_url || null, description: document.getElementById("productDescription").value.trim() || null, status: "pending"
+    });
+    button.disabled = false; button.textContent = "Məhsulu yoxlamaya göndər";
+    if (insertError) message.textContent = "Məhsul göndərilmədi: " + insertError.message;
+    else showSellerCabinet();
+  });
+}
+
 async function showProfile() {
   const supabase = await supabasePromise;
   const { data: { session } } = await supabase.auth.getSession();
@@ -239,10 +323,7 @@ document.querySelectorAll("[data-view]").forEach(item => item.addEventListener("
   event.preventDefault();
   const view = item.dataset.view;
   if (view === "profile") { showProfile().catch(error => notify(error.message)); return; }
-  if (view === "sell") {
-    supabasePromise.then(s => s.auth.getSession()).then(({ data }) => data.session ? notify("Satıcı kabineti növbəti mərhələdə hazırlanacaq.") : openAuth("login")).catch(() => openAuth("login"));
-    return;
-  }
+  if (view === "sell") { showSellerCabinet().catch(error => notify(error.message)); return; }
   const labels = { feed:"Ana səhifə", discover:"Kəşf et", market:"Mağazalar", saved:"Yadda saxlanılanlar" };
   notify((labels[view] || "Bölmə") + " — növbəti mərhələdə aktivləşdiriləcək.");
 }));
@@ -265,7 +346,7 @@ document.getElementById("storeButton").addEventListener("click", async () => {
   const supabase = await supabasePromise;
   const { data } = await supabase.auth.getSession();
   if (!data.session) openAuth("signup");
-  else notify("Mağaza yaratmaq bölməsi hazırlanır.");
+  else showSellerCabinet().catch(error => notify(error.message));
 });
 document.getElementById("refreshButton").addEventListener("click", () => notify("Lent yeniləndi."));
 document.querySelectorAll(".like-btn").forEach(button => button.addEventListener("click", () => {
