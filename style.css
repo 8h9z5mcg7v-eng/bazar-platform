@@ -111,3 +111,22 @@
 .shop-follow-btn{display:inline-flex;align-items:center;justify-content:center;margin-top:7px;padding:7px 10px;border:1px solid #f0c8b8;border-radius:9px;background:#fff7f3;color:#df6841;font-size:11px;font-weight:750;cursor:pointer}
 .shop-follow-btn.following{border-color:#dfe7e2;background:#f1f7f3;color:#438461}
 .shop-follow-btn:disabled{opacity:.55;cursor:wait}
+
+/* BAZAR notifications */
+.notification-bell{position:relative}
+.notification-count,.notification-side-count{display:grid;place-items:center;min-width:17px;height:17px;padding:0 4px;border-radius:20px;background:#e85e48;color:#fff;font-size:9px;font-weight:800}
+.notification-count{position:absolute;top:-4px;right:-4px;border:2px solid #fff}
+.notification-count[hidden],.notification-side-count[hidden]{display:none}
+.notification-side-count{margin-left:auto}
+.notifications-page{max-width:760px;margin:0 auto}
+.notifications-toolbar{display:flex;align-items:center;justify-content:space-between;gap:12px;margin:20px 0 12px;color:#687484;font-size:12px;font-weight:700}
+.notification-list{display:grid;gap:9px}
+.notification-card{display:flex;align-items:center;gap:12px;padding:14px;background:#fff;border:1px solid #edf0f3;border-radius:14px}
+.notification-card.unread{background:#fffaf7;border-color:#f5dfd4}
+.notification-icon{display:grid;place-items:center;flex:none;width:39px;height:39px;border-radius:13px;background:#fff0e9;color:#e9683c;font-size:19px;font-weight:800}
+.notification-copy{flex:1;min-width:0}
+.notification-copy p{margin:0 0 5px;color:#4b5664;font-size:13px;line-height:1.45}
+.notification-copy p strong{color:#1c2735}
+.notification-copy small{color:#929ba6;font-size:10px}
+.notification-mark{border:0;border-radius:8px;padding:7px 9px;background:#f2f4f6;color:#596574;font-size:10px;font-weight:700;white-space:nowrap}
+.notification-read{color:#9aa3ad;font-size:10px;white-space:nowrap}
