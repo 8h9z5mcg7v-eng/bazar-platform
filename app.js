@@ -174,10 +174,10 @@ async function showNotifications(){
  if(!rows?.length){list.innerHTML='<div class="empty-card"><div class="empty-icon">♧</div><h3>Hələ bildiriş yoxdur</h3><p>Paylaşımların bəyənildikdə, şərh yazıldıqda və səni izlədikdə burada görünəcək.</p></div>';return;}
  const ids=[...new Set(rows.map(x=>x.actor_id).filter(Boolean))];let actors={};
  if(ids.length){const {data}=await supabase.from("profiles").select("id,full_name,username").in("id",ids);actors=Object.fromEntries((data||[]).map(x=>[x.id,x]));}
- const labels={like:"paylaşımını bəyəndi.",comment:"paylaşımına şərh yazdı.",follow:"səni izləməyə başladı.",shop_follow:"mağazanı izləməyə başladı."};
+ const labels={like:"paylaşımını bəyəndi.",comment:"paylaşımına şərh yazdı.",follow:"səni izləməyə başladı.",shop_follow:"mağazanı izləməyə başladı.",message:"sənə yeni mesaj göndərdi.",order:"mağazana yeni sifariş verdi."};
  list.innerHTML='<div class="notification-list">'+rows.map(row=>{
   const actor=actors[row.actor_id]||{};const name=actor.full_name||actor.username||"BAZAR istifadəçisi";
-  const icon={like:"♥",comment:"♧",follow:"＋",shop_follow:"▦"}[row.type]||"✦";
+  const icon={like:"♥",comment:"♧",follow:"＋",shop_follow:"▦",message:"✉",order:"🛍"}[row.type]||"✦";
   return '<article class="notification-card '+(row.read_at?"":"unread")+'" data-notification="'+row.id+'"><span class="notification-icon">'+icon+'</span><div class="notification-copy"><p><strong>'+escapeHtml(name)+'</strong> '+(labels[row.type]||"səninlə əlaqə qurdu.")+'</p><small>'+new Date(row.created_at).toLocaleString("az-AZ")+'</small></div>'+(row.read_at?'<span class="notification-read">Oxunub</span>':'<button class="notification-mark" data-mark-notification="'+row.id+'">Oxundu</button>')+'</article>';
  }).join("")+'</div>';
  list.querySelectorAll("[data-mark-notification]").forEach(button=>button.addEventListener("click",async()=>{
