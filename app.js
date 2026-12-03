@@ -161,7 +161,7 @@ async function showNotifications(){
  const supabase=await supabasePromise;const {data:{session}}=await supabase.auth.getSession();
  if(!session){openAuth("login");return;}
  const content=document.querySelector(".content");
- content.innerHTML='<div class="notifications-page"><div class="section-heading"><div><h2>Bildirişlər</h2><p class="muted">Bəyənmələr, şərhlər və yeni izləyicilər</p></div><button class="text-btn" id="notificationsBack">← Ana səhifə</button></div><div class="notifications-toolbar"><span>Son yeniliklər</span><button class="text-btn" id="markAllNotifications">Hamısını oxunmuş et</button></div><div id="notificationsList"><div class="empty-card"><p>Bildirişlər yüklənir...</p></div></div></div>';
+ content.innerHTML='<div class="notifications-page"><div class="section-heading"><div><h2>Bildirişlər</h2><p class="muted">Mesajlar, sifarişlər və sosial yeniliklər</p></div><button class="text-btn" id="notificationsBack">← Ana səhifə</button></div><div class="notifications-toolbar"><span>Son yeniliklər</span><button class="text-btn" id="markAllNotifications">Hamısını oxunmuş et</button></div><div id="notificationsList"><div class="empty-card"><p>Bildirişlər yüklənir...</p></div></div></div>';
  document.getElementById("notificationsBack").addEventListener("click",()=>location.reload());
  document.getElementById("markAllNotifications").addEventListener("click",async e=>{
   const b=e.currentTarget;b.disabled=true;
@@ -171,7 +171,7 @@ async function showNotifications(){
  const {data:rows,error}=await supabase.from("notifications").select("id,actor_id,type,post_id,shop_id,created_at,read_at").eq("recipient_id",session.user.id).order("created_at",{ascending:false}).limit(60);
  const list=document.getElementById("notificationsList");
  if(error){list.innerHTML='<div class="empty-card"><p>Bildirişlər yüklənmədi: '+escapeHtml(error.message)+'</p></div>';return;}
- if(!rows?.length){list.innerHTML='<div class="empty-card"><div class="empty-icon">♧</div><h3>Hələ bildiriş yoxdur</h3><p>Paylaşımların bəyənildikdə, şərh yazıldıqda və səni izlədikdə burada görünəcək.</p></div>';return;}
+ if(!rows?.length){list.innerHTML='<div class="empty-card"><div class="empty-icon">♧</div><h3>Hələ bildiriş yoxdur</h3><p>Yeni mesaj, sifariş, bəyənmə, şərh və izləyici bildirişləri burada görünəcək.</p></div>';return;}
  const ids=[...new Set(rows.map(x=>x.actor_id).filter(Boolean))];let actors={};
  if(ids.length){const {data}=await supabase.from("profiles").select("id,full_name,username").in("id",ids);actors=Object.fromEntries((data||[]).map(x=>[x.id,x]));}
  const labels={like:"paylaşımını bəyəndi.",comment:"paylaşımına şərh yazdı.",follow:"səni izləməyə başladı.",shop_follow:"mağazanı izləməyə başladı.",message:"sənə yeni mesaj göndərdi.",order:"mağazana yeni sifariş verdi."};
