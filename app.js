@@ -241,6 +241,11 @@ async function renderSocialFeed() {
   }
   const userResult = await supabase.auth.getUser();
   const currentUser = userResult.data?.user;
+  let savedIds = new Set();
+  if (currentUser) {
+    const { data: savedRows } = await supabase.from("saved_posts").select("post_id").eq("user_id", currentUser.id);
+    savedIds = new Set((savedRows || []).map(row => row.post_id));
+  }
   const ids = [...new Set(posts.map(p => p.author_id))];
   const { data: profiles } = await supabase.from("profiles").select("id,full_name,username").in("id", ids);
   const profileMap = Object.fromEntries((profiles || []).map(p => [p.id,p]));
@@ -258,11 +263,28 @@ async function renderSocialFeed() {
       <div class="post-head"><div class="avatar">${escapeHtml(avatar)}</div><div><strong>${escapeHtml(name)}</strong><small>${profile.username ? "@"+escapeHtml(profile.username)+" · " : ""}${new Date(post.created_at).toLocaleString("az-AZ")}</small></div></div>
       ${post.caption ? `<p class="post-copy live-caption">${escapeHtml(post.caption)}</p>` : ""}
       ${media}
-      <div class="post-actions"><button class="like-btn ${likedResult.data ? "liked" : ""}" data-like><span>${likedResult.data ? "♥" : "♡"}</span> <span>${likeCount || 0} bəyənmə</span></button><button data-comments>♧ <span>${commentCount || 0} şərh</span></button></div>
+      <div class="post-actions"><button class="like-btn ${likedResult.data ? "liked" : ""}" data-like><span>${likedResult.data ? "♥" : "♡"}</span> <span>${likeCount || 0} bəyənmə</span></button><button data-comments>♧ <span>${commentCount || 0} şərh</span></button><button class="save-post-btn ${savedIds.has(post.id) ? "saved" : ""}" data-save-post>${savedIds.has(post.id) ? "★ Saxlanılıb" : "☆ Yadda saxla"}</button></div>
       <div class="comment-area" hidden><div class="comment-list" id="comments-${post.id}"></div><form class="comment-form" data-comment-form><input name="comment" maxlength="1000" placeholder="Şərh yaz..." required><button type="submit">Göndər</button></form></div>
     </article>`;
   }));
   feed.innerHTML = cards.join("");
+  feed.querySelectorAll("[data-save-post]").forEach(button => button.addEventListener("click", async () => {
+    const postId = button.closest("[data-post-id]").dataset.postId;
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) { openAuth("login"); return; }
+    button.disabled = true;
+    const isSaved = button.classList.contains("saved");
+    const result = isSaved
+      ? await supabase.from("saved_posts").delete().eq("user_id", session.user.id).eq("post_id", postId)
+      : await supabase.from("saved_posts").insert({ user_id: session.user.id, post_id: postId });
+    button.disabled = false;
+    if (result.error) notify("Yadda saxlamaq olmadı: " + result.error.message);
+    else {
+      button.classList.toggle("saved", !isSaved);
+      button.textContent = isSaved ? "☆ Yadda saxla" : "★ Saxlanılıb";
+      notify(isSaved ? "Yadda saxlanılanlardan çıxarıldı." : "Paylaşım yadda saxlanıldı.");
+    }
+  }));
   feed.querySelectorAll("[data-like]").forEach(button => button.addEventListener("click", async () => {
     const postId = button.closest("[data-post-id]").dataset.postId;
     const { data: { session } } = await supabase.auth.getSession();
@@ -880,6 +902,7 @@ async function showProfile() {
         <div class="profile-cover"></div>
         <div class="profile-avatar">${(profile.full_name || user.email || "B").trim().charAt(0).toUpperCase()}</div>
         <div class="profile-summary"><h2>${escapeHtml(profile.full_name || "Adını əlavə et")}</h2><p>@${escapeHtml(profile.username || "istifadəçi")}</p><span class="profile-role">${profile.role === "admin" ? "Administrator" : profile.role === "seller" ? "Satıcı" : "İstifadəçi"}</span></div>
+        <button type="button" class="outline-btn" id="openSavedPosts">★ Yadda saxlanılan paylaşımlar</button>
         <form id="profileForm" class="profile-form">
           <label>Ad və soyad<input id="profileName" maxlength="80" required value="${escapeAttr(profile.full_name || "")}" placeholder="Ad və soyad"></label>
           <label>İstifadəçi adı<input id="profileUsername" maxlength="30" value="${escapeAttr(profile.username || "")}" placeholder="məs: vuqar123"></label>
@@ -891,6 +914,7 @@ async function showProfile() {
       </section>
     </div>`;
   document.getElementById("backToFeed").addEventListener("click", () => location.reload());
+  document.getElementById("openSavedPosts").addEventListener("click", () => showSavedPosts().catch(error => notify(error.message)));
   document.getElementById("profileForm").addEventListener("submit", async event => {
     event.preventDefault();
     const save = document.getElementById("saveProfile");
@@ -908,6 +932,38 @@ async function showProfile() {
     if (saveError) message.textContent = saveError.code === "23505" ? "Bu istifadəçi adı artıq götürülüb." : "Yadda saxlamaq olmadı: " + saveError.message;
     else { message.textContent = "Profil məlumatların yadda saxlanıldı."; document.querySelector(".profile-summary h2").textContent = full_name; document.querySelector(".profile-summary p").textContent = "@" + (username || "istifadəçi"); document.querySelector(".profile-avatar").textContent = full_name.charAt(0).toUpperCase(); }
   });
+}
+async function showSavedPosts() {
+  const supabase = await supabasePromise;
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) { openAuth("login"); return; }
+  const content = document.querySelector(".content");
+  content.innerHTML = '<div class="profile-page"><div class="section-heading"><div><h2>Yadda saxlanılanlar</h2><p class="muted">Sonra baxmaq üçün saxladığın paylaşımlar</p></div><button class="text-btn" id="savedBack">← Profilim</button></div><div id="savedPostsList"><p class="muted">Yüklənir...</p></div></div>';
+  document.getElementById("savedBack").addEventListener("click", () => showProfile().catch(error => notify(error.message)));
+  const target = document.getElementById("savedPostsList");
+  const { data: saved, error } = await supabase.from("saved_posts").select("post_id,created_at").eq("user_id", session.user.id).order("created_at", { ascending: false }).limit(100);
+  if (error) { target.textContent = "Yadda saxlanılanları yükləmək olmadı: " + error.message; return; }
+  if (!saved?.length) { target.innerHTML = '<div class="empty-card"><h3>Hələ heç nə saxlamamısan</h3><p>Lentdəki ☆ Yadda saxla düyməsi ilə paylaşımı bura əlavə edə bilərsən.</p></div>'; return; }
+  const postIds = saved.map(row => row.post_id);
+  const { data: posts, error: postsError } = await supabase.from("posts").select("id,author_id,caption,media_url,created_at").in("id", postIds);
+  if (postsError) { target.textContent = "Paylaşımları yükləmək olmadı: " + postsError.message; return; }
+  const postMap = new Map((posts || []).map(post => [post.id, post]));
+  const ordered = postIds.map(id => postMap.get(id)).filter(Boolean);
+  const authorIds = [...new Set(ordered.map(post => post.author_id))];
+  const { data: profiles } = authorIds.length ? await supabase.from("profiles").select("id,full_name,username").in("id", authorIds) : { data: [] };
+  const profileMap = Object.fromEntries((profiles || []).map(profile => [profile.id, profile]));
+  target.innerHTML = ordered.map(post => {
+    const author = profileMap[post.author_id] || {};
+    const media = post.media_url ? (/\.(mp4|webm)(\?|$)/i.test(post.media_url) ? '<video class="post-media" src="' + escapeAttr(post.media_url) + '" controls playsinline></video>' : '<img class="post-media" src="' + escapeAttr(post.media_url) + '" alt="Paylaşım şəkli" loading="lazy">') : "";
+    return '<article class="post-card live-post" data-saved-post="' + escapeAttr(post.id) + '"><div class="post-head"><div class="avatar">' + escapeHtml((author.full_name || "B").trim().charAt(0).toUpperCase()) + '</div><div><strong>' + escapeHtml(author.full_name || "BAZAR istifadəçisi") + '</strong><small>' + new Date(post.created_at).toLocaleString("az-AZ") + '</small></div></div>' + (post.caption ? '<p class="post-copy live-caption">' + escapeHtml(post.caption) + '</p>' : '') + media + '<div class="post-actions"><button class="save-post-btn saved" data-unsave-post="' + escapeAttr(post.id) + '">★ Saxlanılıb — çıxart</button></div></article>';
+  }).join("");
+  target.querySelectorAll("[data-unsave-post]").forEach(button => button.addEventListener("click", async () => {
+    button.disabled = true;
+    const { error: removeError } = await supabase.from("saved_posts").delete().eq("user_id", session.user.id).eq("post_id", button.dataset.unsavePost);
+    if (removeError) { button.disabled = false; notify("Silmək olmadı: " + removeError.message); return; }
+    button.closest("[data-saved-post]").remove();
+    if (!target.querySelector("[data-saved-post]")) target.innerHTML = '<div class="empty-card"><h3>Yadda saxlanılanlar boşdur</h3><p>Lentdən istədiyin paylaşımları yenidən əlavə edə bilərsən.</p></div>';
+  }));
 }
 function escapeHtml(value) { return String(value).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch])); }
 function escapeAttr(value) { return escapeHtml(value); }
