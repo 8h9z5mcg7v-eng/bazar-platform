@@ -367,6 +367,57 @@ async function showSellerCabinet() {
   });
 }
 
+async function showDiscover() {
+  const supabase = await supabasePromise;
+  const { data: { session } } = await supabase.auth.getSession();
+  const content = document.querySelector(".content");
+  const currentId = session?.user?.id || null;
+  const { data: people, error } = await supabase.from("profiles")
+    .select("id,full_name,username,bio,role").order("created_at",{ascending:false}).limit(80);
+  if(error){notify("İstifadəçiləri yükləmək olmadı: "+error.message);return;}
+  const users=(people||[]).filter(p=>p.id!==currentId);
+  let following=new Set();
+  if(currentId){
+    const {data: rows, error: followError}=await supabase.from("follows").select("following_id").eq("follower_id",currentId);
+    if(followError){notify("İzləmə məlumatları yüklənmədi: "+followError.message);return;}
+    following=new Set((rows||[]).map(x=>x.following_id));
+  }
+  const followerIds=users.map(p=>p.id);
+  let counts={};
+  if(followerIds.length){
+    const {data: rows}=await supabase.from("follows").select("following_id").in("following_id",followerIds);
+    (rows||[]).forEach(row=>counts[row.following_id]=(counts[row.following_id]||0)+1);
+  }
+  content.innerHTML=`<div class="discover-page"><div class="section-heading"><div><h2>Kəşf et</h2><p class="muted">BAZAR-da insanları tap və izlə</p></div><button class="text-btn" id="discoverBack">← Ana səhifə</button></div>
+    <label class="discover-search"><span>⌕</span><input id="peopleSearch" type="search" placeholder="Ad və ya istifadəçi adı axtar"></label>
+    <div class="people-grid" id="peopleGrid">${users.length?users.map(p=>{
+      const name=p.full_name||"BAZAR istifadəçisi";
+      return `<article class="person-card" data-person-name="${escapeAttr((name+" "+(p.username||"")+" "+(p.bio||"")).toLowerCase())}">
+        <div class="person-avatar">${escapeHtml(name.trim().charAt(0).toUpperCase()||"B")}</div>
+        <strong>${escapeHtml(name)}</strong><small>${p.username?"@"+escapeHtml(p.username):"İstifadəçi"}</small>
+        <p>${escapeHtml(p.bio||"BAZAR icmasının üzvü")}</p>
+        <span class="person-count">${counts[p.id]||0} izləyici</span>
+        ${currentId?`<button class="follow-btn ${following.has(p.id)?"following":""}" data-follow-id="${p.id}">${following.has(p.id)?"İzləyirsən":"İzlə"}</button>`:'<button class="follow-btn" data-login-follow>Daxil ol və izlə</button>'}
+      </article>`;
+    }).join(""):'<div class="empty-card"><h3>Hələ istifadəçi yoxdur</h3><p>Yeni üzvlər qoşulduqca burada görünəcəklər.</p></div>'}</div></div>`;
+  document.getElementById("discoverBack").addEventListener("click",()=>location.reload());
+  document.getElementById("peopleSearch").addEventListener("input",event=>{
+    const term=event.target.value.trim().toLowerCase();
+    document.querySelectorAll(".person-card").forEach(card=>card.hidden=!card.dataset.personName.includes(term));
+  });
+  content.querySelectorAll("[data-login-follow]").forEach(btn=>btn.addEventListener("click",()=>openAuth("login")));
+  content.querySelectorAll("[data-follow-id]").forEach(btn=>btn.addEventListener("click",async()=>{
+    const targetId=btn.dataset.followId;
+    btn.disabled=true;
+    const isFollowing=btn.classList.contains("following");
+    const result=isFollowing
+      ? await supabase.from("follows").delete().eq("follower_id",currentId).eq("following_id",targetId)
+      : await supabase.from("follows").insert({follower_id:currentId,following_id:targetId});
+    if(result.error) notify("İzləmə əməliyyatı alınmadı: "+result.error.message);
+    else await showDiscover();
+    btn.disabled=false;
+  }));
+}
 async function showProfile() {
   const supabase = await supabasePromise;
   const { data: { session } } = await supabase.auth.getSession();
@@ -429,6 +480,7 @@ document.querySelectorAll("[data-view]").forEach(item => item.addEventListener("
   event.preventDefault();
   const view = item.dataset.view;
   if (view === "profile") { showProfile().catch(error => notify(error.message)); return; }
+  if (view === "discover") { showDiscover().catch(error => notify(error.message)); return; }
   if (view === "sell") { showSellerCabinet().catch(error => notify(error.message)); return; }
   const labels = { feed:"Ana səhifə", discover:"Kəşf et", market:"Mağazalar", saved:"Yadda saxlanılanlar" };
   notify((labels[view] || "Bölmə") + " — növbəti mərhələdə aktivləşdiriləcək.");
