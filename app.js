@@ -395,6 +395,78 @@ async function showSellerCabinet() {
 }
 
 
+
+async function placeProductOrder(productId) {
+  const supabase = await supabasePromise;
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) { openAuth("login"); return; }
+  if (!confirm("Bu məhsuldan 1 ədəd sifariş etmək istəyirsən?")) return;
+  const { data, error } = await supabase.rpc("place_bazar_order", { p_product_id: productId, p_quantity: 1 });
+  if (error) { notify("Sifariş yaradılmadı: " + error.message); return; }
+  notify("Sifarişin qəbul edildi. Sifarişlərim bölməsindən izləyə bilərsən.");
+  await showOrders();
+}
+
+async function showOrders() {
+  const supabase = await supabasePromise;
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) { openAuth("login"); return; }
+  const content = document.querySelector(".content");
+  content.innerHTML = '<div class="orders-page"><div class="section-heading"><div><h2>Sifarişlər</h2><p class="muted">Alışlarını və mağazana gələn sifarişləri izlə</p></div><button class="text-btn" id="ordersBack">← Ana səhifə</button></div><div id="ordersContent"><p class="muted">Sifarişlər yüklənir...</p></div></div>';
+  document.getElementById("ordersBack").addEventListener("click", () => location.reload());
+
+  const { data: buyerOrders, error: buyerError } = await supabase.from("orders")
+    .select("id,product_id,quantity,total,status,created_at,products(name,shops(name))")
+    .eq("buyer_id", session.user.id).order("created_at", { ascending: false }).limit(100);
+  if (buyerError) { document.getElementById("ordersContent").textContent = "Sifarişlər yüklənmədi: " + buyerError.message; return; }
+
+  const { data: myShops, error: shopError } = await supabase.from("shops").select("id,name").eq("owner_id", session.user.id);
+  if (shopError) { document.getElementById("ordersContent").textContent = "Mağaza sifarişlərini yükləmək olmadı: " + shopError.message; return; }
+  const shopIds = (myShops || []).map(shop => shop.id);
+  let sellerOrders = [];
+  if (shopIds.length) {
+    const { data: products, error: productsError } = await supabase.from("products").select("id").in("shop_id", shopIds);
+    if (productsError) { document.getElementById("ordersContent").textContent = "Məhsullar yüklənmədi: " + productsError.message; return; }
+    const productIds = (products || []).map(product => product.id);
+    if (productIds.length) {
+      const { data, error } = await supabase.from("orders")
+        .select("id,buyer_id,product_id,quantity,total,status,created_at,products(name)")
+        .in("product_id", productIds).order("created_at", { ascending: false }).limit(100);
+      if (error) { document.getElementById("ordersContent").textContent = "Mağazaya gələn sifarişlər yüklənmədi: " + error.message; return; }
+      sellerOrders = data || [];
+    }
+  }
+  const buyerMarkup = (buyerOrders || []).length ? (buyerOrders || []).map(order =>
+    '<article class="order-card"><div class="order-card-main"><div><strong>' + escapeHtml(order.products?.name || "Məhsul") + '</strong><small>' + escapeHtml(order.products?.shops?.name || "BAZAR mağazası") + ' · ' + new Date(order.created_at).toLocaleDateString("az-AZ") + '</small></div><span class="order-status">' + escapeHtml(order.status) + '</span></div><div class="order-card-bottom"><span>' + order.quantity + ' ədəd</span><strong>' + Number(order.total).toFixed(2) + ' AZN</strong></div></article>'
+  ).join("") : '<div class="empty-card"><h3>Hələ sifarişin yoxdur</h3><p>Mağazalar bölməsindən məhsul seçib sifariş verə bilərsən.</p></div>';
+
+  const buyerIds = [...new Set((sellerOrders || []).map(order => order.buyer_id))];
+  let buyerProfiles = {};
+  if (buyerIds.length) {
+    const { data: profiles } = await supabase.from("profiles").select("id,full_name").in("id", buyerIds);
+    buyerProfiles = Object.fromEntries((profiles || []).map(profile => [profile.id, profile.full_name]));
+  }
+  const sellerMarkup = sellerOrders.length ? sellerOrders.map(order => {
+    const options = ["pending","confirmed","shipped","completed","cancelled"].map(status =>
+      '<option value="' + status + '"' + (order.status === status ? " selected" : "") + '>' +
+      ({pending:"Yeni",confirmed:"Təsdiqləndi",shipped:"Göndərildi",completed:"Tamamlandı",cancelled:"Ləğv edildi"}[status]) + '</option>'
+    ).join("");
+    return '<article class="order-card"><div class="order-card-main"><div><strong>' + escapeHtml(order.products?.name || "Məhsul") + '</strong><small>Sifarişçi: ' + escapeHtml(buyerProfiles[order.buyer_id] || "İstifadəçi") + ' · ' + new Date(order.created_at).toLocaleDateString("az-AZ") + '</small></div><strong>' + Number(order.total).toFixed(2) + ' AZN</strong></div><div class="order-card-bottom"><span>' + order.quantity + ' ədəd</span><label class="order-select-label">Status <select data-order-status="' + order.id + '">' + options + '</select></label></div></article>';
+  }).join("") : '<div class="empty-card"><h3>Mağazana sifariş gəlməyib</h3><p>Alıcılar məhsullarını sifariş etdikdə burada görünəcək.</p></div>';
+
+  document.getElementById("ordersContent").innerHTML =
+    '<section class="orders-section"><h3>Mənim alışlarım</h3>' + buyerMarkup + '</section>' +
+    (shopIds.length ? '<section class="orders-section"><h3>Mağazama gələn sifarişlər</h3>' + sellerMarkup + '</section>' : '');
+  document.querySelectorAll("[data-order-status]").forEach(select => select.addEventListener("change", async () => {
+    const oldValue = select.dataset.previous || select.querySelector("option[selected]")?.value || "pending";
+    select.disabled = true;
+    const { error } = await supabase.from("orders").update({status:select.value}).eq("id", select.dataset.orderStatus);
+    select.disabled = false;
+    if (error) { notify("Status dəyişdirilmədi: " + error.message); select.value = oldValue; }
+    else { select.dataset.previous = select.value; notify("Sifariş statusu yeniləndi."); }
+  }));
+}
+
 async function showMarket() {
   const supabase = await supabasePromise;
   const content = document.querySelector(".content");
@@ -432,7 +504,7 @@ async function showMarket() {
       '<strong class="market-price">' + Number(product.price).toFixed(2) + ' AZN</strong>' +
       '<p class="market-shop">' + escapeHtml(shop.name || "BAZAR mağazası") + '</p>' +
       (product.description ? '<p class="market-description">' + escapeHtml(product.description) + '</p>' : '') +
-      (shop.owner_id ? '<button class="market-contact" data-shop-owner="' + escapeAttr(shop.owner_id) + '">Satıcıya yaz</button>' : '') +
+      '<button class="market-order" data-order-product="' + escapeAttr(product.id) + '">Sifariş et</button>' + (shop.owner_id ? '<button class="market-contact" data-shop-owner="' + escapeAttr(shop.owner_id) + '">Satıcıya yaz</button>' : '') +
       '</div></article>';
   }).join("");
   document.getElementById("marketSearch").addEventListener("input", event => {
@@ -441,6 +513,7 @@ async function showMarket() {
       card.hidden = !card.dataset.search.includes(term);
     });
   });
+  grid.querySelectorAll("[data-order-product]").forEach(button => button.addEventListener("click", () => placeProductOrder(button.dataset.orderProduct)));
   grid.querySelectorAll("[data-shop-owner]").forEach(button => button.addEventListener("click", () => {
     openDirectMessage(button.dataset.shopOwner).catch(error => notify(error.message));
   }));
@@ -661,6 +734,7 @@ document.querySelectorAll("[data-view]").forEach(item => item.addEventListener("
   if (view === "sell") { showSellerCabinet().catch(error => notify(error.message)); return; }
   if (view === "messages") { showMessages().catch(error => notify(error.message)); return; }
   if (view === "market") { showMarket().catch(error => notify(error.message)); return; }
+  if (view === "orders") { showOrders().catch(error => notify(error.message)); return; }
   const labels = { feed:"Ana səhifə", discover:"Kəşf et", market:"Mağazalar", saved:"Yadda saxlanılanlar" };
   notify((labels[view] || "Bölmə") + " — növbəti mərhələdə aktivləşdiriləcək.");
 }));
