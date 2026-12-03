@@ -407,6 +407,87 @@ async function placeProductOrder(productId) {
   await showOrders();
 }
 
+
+async function updateCartBadge() {
+  const supabase = await supabasePromise;
+  const { data: { session } } = await supabase.auth.getSession();
+  const badge = document.getElementById("cartCount");
+  if (!badge) return;
+  if (!session) { badge.hidden = true; badge.textContent = "0"; return; }
+  const { data, error } = await supabase.from("cart_items").select("quantity").eq("user_id", session.user.id);
+  if (error) return;
+  const count = (data || []).reduce((sum, item) => sum + Number(item.quantity || 0), 0);
+  badge.textContent = count > 99 ? "99+" : String(count);
+  badge.hidden = count === 0;
+}
+async function addToCart(productId) {
+  const supabase = await supabasePromise;
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) { openAuth("login"); return; }
+  const { error } = await supabase.rpc("add_bazar_cart_item", { p_product_id: productId, p_quantity: 1 });
+  if (error) { notify("Səbətə əlavə edilmədi: " + error.message); return; }
+  notify("Məhsul səbətə əlavə edildi.");
+  await updateCartBadge();
+}
+async function showCart() {
+  const supabase = await supabasePromise;
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) { openAuth("login"); return; }
+  const content = document.querySelector(".content");
+  content.innerHTML = '<div class="cart-page"><div class="section-heading"><div><h2>Alış səbətim</h2><p class="muted">Seçdiyin məhsulları burada idarə et</p></div><button class="text-btn" id="cartBack">← Mağazalara</button></div><div id="cartContent"><p class="muted">Səbət yüklənir...</p></div></div>';
+  document.getElementById("cartBack").addEventListener("click", showMarket);
+  const target = document.getElementById("cartContent");
+  const { data: items, error } = await supabase.from("cart_items")
+    .select("product_id,quantity,products(id,name,price,image_url,status,shops(name,status))")
+    .eq("user_id", session.user.id).order("created_at", { ascending: false });
+  if (error) { target.textContent = "Səbəti yükləmək olmadı: " + error.message; return; }
+  if (!items?.length) {
+    target.innerHTML = '<div class="empty-card"><div class="empty-icon">▱</div><h3>Səbətin hələ boşdur</h3><p>Mağazalara keç, bəyəndiyin məhsulları səbətə əlavə et.</p><button class="primary-btn" id="emptyCartMarket">Məhsullara bax</button></div>';
+    document.getElementById("emptyCartMarket").addEventListener("click", showMarket);
+    await updateCartBadge();
+    return;
+  }
+  let total = 0;
+  const rows = items.map(item => {
+    const product = item.products || {};
+    const price = Number(product.price || 0);
+    const line = price * Number(item.quantity);
+    total += line;
+    const image = /^https?:\/\//i.test(product.image_url || "")
+      ? '<img class="cart-image" src="' + escapeAttr(product.image_url) + '" alt="">'
+      : '<div class="cart-image cart-placeholder">B.</div>';
+    const available = product.status === "approved" && product.shops?.status === "approved";
+    return '<article class="cart-row" data-cart-row="' + escapeAttr(item.product_id) + '">' + image +
+      '<div class="cart-item-info"><strong>' + escapeHtml(product.name || "Məhsul") + '</strong><small>' + escapeHtml(product.shops?.name || "Mağaza") + '</small>' +
+      '<b>' + price.toFixed(2) + ' AZN</b>' + (!available ? '<em>Satışda deyil — sifarişdən əvvəl sil</em>' : '') +
+      '<div class="cart-quantity"><button data-cart-minus aria-label="Azalt">−</button><span>' + item.quantity + '</span><button data-cart-plus aria-label="Artır">+</button><button class="cart-remove" data-cart-remove>Sil</button></div></div>' +
+      '<strong class="cart-line-total">' + line.toFixed(2) + ' AZN</strong></article>';
+  }).join("");
+  target.innerHTML = '<div class="cart-list">' + rows + '</div><section class="cart-summary"><div><span>Məhsulların cəmi</span><strong>' + total.toFixed(2) + ' AZN</strong></div><p>Onlayn ödəniş hələ qoşulmayıb. Sifariş mağazaya göndəriləcək.</p><button class="primary-btn" id="checkoutCart">Sifarişi tamamla</button></section>';
+  target.querySelectorAll("[data-cart-minus],[data-cart-plus],[data-cart-remove]").forEach(button => button.addEventListener("click", async () => {
+    const row = button.closest("[data-cart-row]");
+    const item = items.find(entry => entry.product_id === row.dataset.cartRow);
+    const next = button.hasAttribute("data-cart-remove") ? 0 : Number(item.quantity) + (button.hasAttribute("data-cart-plus") ? 1 : -1);
+    if (next < 0 || next > 99) return;
+    button.disabled = true;
+    const { error: changeError } = await supabase.rpc("set_bazar_cart_quantity", { p_product_id: item.product_id, p_quantity: next });
+    if (changeError) { notify("Səbət yenilənmədi: " + changeError.message); button.disabled = false; }
+    else { await updateCartBadge(); await showCart(); }
+  }));
+  document.getElementById("checkoutCart").addEventListener("click", async buttonEvent => {
+    if (!confirm("Səbətdəki bütün məhsulları sifariş etmək istəyirsən?")) return;
+    const button = buttonEvent.currentTarget;
+    button.disabled = true; button.textContent = "Sifariş yaradılır...";
+    const { data, error: checkoutError } = await supabase.rpc("checkout_bazar_cart");
+    button.disabled = false; button.textContent = "Sifarişi tamamla";
+    if (checkoutError) { notify("Sifariş tamamlanmadı: " + checkoutError.message); await showCart(); return; }
+    notify(Number(data) + " məhsul üzrə sifariş yaradıldı.");
+    await updateCartBadge();
+    await showOrders();
+  });
+  await updateCartBadge();
+}
+
 async function showOrders() {
   const supabase = await supabasePromise;
   const { data: { session } } = await supabase.auth.getSession();
@@ -504,7 +585,7 @@ async function showMarket() {
       '<strong class="market-price">' + Number(product.price).toFixed(2) + ' AZN</strong>' +
       '<p class="market-shop">' + escapeHtml(shop.name || "BAZAR mağazası") + '</p>' +
       (product.description ? '<p class="market-description">' + escapeHtml(product.description) + '</p>' : '') +
-      '<button class="market-order" data-order-product="' + escapeAttr(product.id) + '">Sifariş et</button>' + (shop.owner_id ? '<button class="market-contact" data-shop-owner="' + escapeAttr(shop.owner_id) + '">Satıcıya yaz</button>' : '') +
+      '<button class="market-cart-add" data-cart-product="' + escapeAttr(product.id) + '">Səbətə əlavə et</button>' + '<button class="market-order" data-order-product="' + escapeAttr(product.id) + '">İndi sifariş et</button>' + (shop.owner_id ? '<button class="market-contact" data-shop-owner="' + escapeAttr(shop.owner_id) + '">Satıcıya yaz</button>' : '') +
       '</div></article>';
   }).join("");
   document.getElementById("marketSearch").addEventListener("input", event => {
@@ -513,6 +594,7 @@ async function showMarket() {
       card.hidden = !card.dataset.search.includes(term);
     });
   });
+  grid.querySelectorAll("[data-cart-product]").forEach(button => button.addEventListener("click", async () => { button.disabled = true; await addToCart(button.dataset.cartProduct); button.disabled = false; }));
   grid.querySelectorAll("[data-order-product]").forEach(button => button.addEventListener("click", () => placeProductOrder(button.dataset.orderProduct)));
   grid.querySelectorAll("[data-shop-owner]").forEach(button => button.addEventListener("click", () => {
     openDirectMessage(button.dataset.shopOwner).catch(error => notify(error.message));
@@ -735,6 +817,7 @@ document.querySelectorAll("[data-view]").forEach(item => item.addEventListener("
   if (view === "messages") { showMessages().catch(error => notify(error.message)); return; }
   if (view === "market") { showMarket().catch(error => notify(error.message)); return; }
   if (view === "orders") { showOrders().catch(error => notify(error.message)); return; }
+  if (view === "cart") { showCart().catch(error => notify(error.message)); return; }
   const labels = { feed:"Ana səhifə", discover:"Kəşf et", market:"Mağazalar", saved:"Yadda saxlanılanlar" };
   notify((labels[view] || "Bölmə") + " — növbəti mərhələdə aktivləşdiriləcək.");
 }));
@@ -770,12 +853,14 @@ supabasePromise.then(supabase => {
   renderSocialFeed();
   supabase.auth.onAuthStateChange((event, session) => {
     refreshAuthUI(session);
+    updateCartBadge();
     if (event === "PASSWORD_RECOVERY") openAuth("recovery");
   });
   return supabase.auth.getSession();
 }).then(({ data, error }) => {
   if (error) notify("Hesab statusunu yoxlamaq mümkün olmadı.");
   refreshAuthUI(data?.session || null);
+  updateCartBadge();
   // The recovery event can fire during SDK initialization, before the listener above is attached.
   if (openedFromRecoveryLink && data?.session) openAuth("recovery");
 }).catch(() => notify("Hesab xidməti hazırda yüklənmədi. Səhifəni yenilə."));
