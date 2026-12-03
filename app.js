@@ -394,6 +394,58 @@ async function showSellerCabinet() {
   });
 }
 
+
+async function showMarket() {
+  const supabase = await supabasePromise;
+  const content = document.querySelector(".content");
+  content.innerHTML = `
+    <div class="market-page">
+      <div class="section-heading"><div><h2>BAZAR bazarı</h2><p class="muted">Təsdiqlənmiş mağazalardan məhsulları kəşf et</p></div><button class="text-btn" id="marketBack">← Ana səhifə</button></div>
+      <label class="market-search"><span>⌕</span><input id="marketSearch" type="search" placeholder="Məhsul, kateqoriya və ya mağaza axtar"></label>
+      <div id="marketProducts" class="market-grid"><div class="empty-card"><p>Məhsullar yüklənir...</p></div></div>
+    </div>`;
+  document.getElementById("marketBack").addEventListener("click", () => location.reload());
+  const grid = document.getElementById("marketProducts");
+  const { data: products, error } = await supabase.from("products")
+    .select("id,name,description,price,image_url,category,shops(id,name,owner_id)")
+    .eq("status", "approved").order("created_at", { ascending: false }).limit(100);
+  if (error) {
+    grid.innerHTML = '<div class="empty-card"><h3>Məhsullar yüklənmədi</h3><p>Bir az sonra yenidən yoxla.</p></div>';
+    return;
+  }
+  if (!products?.length) {
+    grid.innerHTML = '<div class="empty-card market-empty"><div class="empty-icon">▦</div><h3>Hələ satışda məhsul yoxdur</h3><p>Mağazalar təsdiqlənib məhsullarını əlavə etdikcə burada görünəcəklər.</p></div>';
+    return;
+  }
+  grid.innerHTML = products.map(product => {
+    const shop = product.shops || {};
+    const imageUrl = /^https?:\/\//i.test(product.image_url || "") ? product.image_url : "";
+    const image = imageUrl
+      ? '<img class="market-product-image" src="' + escapeAttr(imageUrl) + '" alt="' + escapeAttr(product.name) + '" loading="lazy">'
+      : '<div class="market-product-placeholder">BAZAR<span>.</span></div>';
+    const searchable = (product.name + " " + (product.category || "") + " " + (shop.name || "")).toLowerCase();
+    return '<article class="market-product" data-search="' + escapeAttr(searchable) + '">' +
+      image +
+      '<div class="market-product-info">' +
+      (product.category ? '<small class="market-category">' + escapeHtml(product.category) + '</small>' : '') +
+      '<h3>' + escapeHtml(product.name) + '</h3>' +
+      '<strong class="market-price">' + Number(product.price).toFixed(2) + ' AZN</strong>' +
+      '<p class="market-shop">' + escapeHtml(shop.name || "BAZAR mağazası") + '</p>' +
+      (product.description ? '<p class="market-description">' + escapeHtml(product.description) + '</p>' : '') +
+      (shop.owner_id ? '<button class="market-contact" data-shop-owner="' + escapeAttr(shop.owner_id) + '">Satıcıya yaz</button>' : '') +
+      '</div></article>';
+  }).join("");
+  document.getElementById("marketSearch").addEventListener("input", event => {
+    const term = event.target.value.trim().toLowerCase();
+    grid.querySelectorAll(".market-product").forEach(card => {
+      card.hidden = !card.dataset.search.includes(term);
+    });
+  });
+  grid.querySelectorAll("[data-shop-owner]").forEach(button => button.addEventListener("click", () => {
+    openDirectMessage(button.dataset.shopOwner).catch(error => notify(error.message));
+  }));
+}
+
 async function showDiscover() {
   const supabase = await supabasePromise;
   const { data: { session } } = await supabase.auth.getSession();
@@ -608,6 +660,7 @@ document.querySelectorAll("[data-view]").forEach(item => item.addEventListener("
   if (view === "discover") { showDiscover().catch(error => notify(error.message)); return; }
   if (view === "sell") { showSellerCabinet().catch(error => notify(error.message)); return; }
   if (view === "messages") { showMessages().catch(error => notify(error.message)); return; }
+  if (view === "market") { showMarket().catch(error => notify(error.message)); return; }
   const labels = { feed:"Ana səhifə", discover:"Kəşf et", market:"Mağazalar", saved:"Yadda saxlanılanlar" };
   notify((labels[view] || "Bölmə") + " — növbəti mərhələdə aktivləşdiriləcək.");
 }));
