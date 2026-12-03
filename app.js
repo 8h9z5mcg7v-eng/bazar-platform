@@ -177,6 +177,112 @@ async function sendPasswordReset() {
 
 ensureAuthDialog();
 document.getElementById("registerButton").addEventListener("click", () => openAuth("signup"));
+async function renderSocialFeed() {
+  const supabase = await supabasePromise;
+  const feed = document.getElementById("feed");
+  if (!feed) return;
+  const { data: posts, error } = await supabase.from("posts")
+    .select("id,author_id,caption,media_url,created_at").order("created_at", { ascending: false }).limit(30);
+  if (error) { feed.innerHTML = '<div class="empty-card"><p>Lent yüklənmədi. Bir az sonra yenilə.</p></div>'; return; }
+  if (!posts?.length) {
+    feed.innerHTML = '<div class="empty-card"><div class="empty-icon">✧</div><h3>Hələ paylaşım yoxdur</h3><p>İlk paylaşımı sən et və BAZAR icmasını canlandır!</p></div>';
+    return;
+  }
+  const userResult = await supabase.auth.getUser();
+  const currentUser = userResult.data?.user;
+  const ids = [...new Set(posts.map(p => p.author_id))];
+  const { data: profiles } = await supabase.from("profiles").select("id,full_name,username").in("id", ids);
+  const profileMap = Object.fromEntries((profiles || []).map(p => [p.id,p]));
+  const cards = await Promise.all(posts.map(async post => {
+    const [{ count: likeCount }, { count: commentCount }, likedResult] = await Promise.all([
+      supabase.from("likes").select("post_id", {count:"exact",head:true}).eq("post_id",post.id),
+      supabase.from("comments").select("id", {count:"exact",head:true}).eq("post_id",post.id),
+      currentUser ? supabase.from("likes").select("post_id").eq("post_id",post.id).eq("user_id",currentUser.id).maybeSingle() : Promise.resolve({data:null})
+    ]);
+    const profile = profileMap[post.author_id] || {};
+    const name = profile.full_name || "BAZAR istifadəçisi";
+    const avatar = name.trim().charAt(0).toUpperCase() || "B";
+    const media = post.media_url ? ( /\.(mp4|webm)(\?|$)/i.test(post.media_url) ? `<video class="post-media" src="${escapeAttr(post.media_url)}" controls playsinline></video>` : `<img class="post-media" src="${escapeAttr(post.media_url)}" alt="Paylaşım şəkli" loading="lazy">` ) : "";
+    return `<article class="post-card live-post" data-post-id="${post.id}">
+      <div class="post-head"><div class="avatar">${escapeHtml(avatar)}</div><div><strong>${escapeHtml(name)}</strong><small>${profile.username ? "@"+escapeHtml(profile.username)+" · " : ""}${new Date(post.created_at).toLocaleString("az-AZ")}</small></div></div>
+      ${post.caption ? `<p class="post-copy live-caption">${escapeHtml(post.caption)}</p>` : ""}
+      ${media}
+      <div class="post-actions"><button class="like-btn ${likedResult.data ? "liked" : ""}" data-like><span>${likedResult.data ? "♥" : "♡"}</span> <span>${likeCount || 0} bəyənmə</span></button><button data-comments>♧ <span>${commentCount || 0} şərh</span></button></div>
+      <div class="comment-area" hidden><div class="comment-list" id="comments-${post.id}"></div><form class="comment-form" data-comment-form><input name="comment" maxlength="1000" placeholder="Şərh yaz..." required><button type="submit">Göndər</button></form></div>
+    </article>`;
+  }));
+  feed.innerHTML = cards.join("");
+  feed.querySelectorAll("[data-like]").forEach(button => button.addEventListener("click", async () => {
+    const postId = button.closest("[data-post-id]").dataset.postId;
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) { openAuth("login"); return; }
+    button.disabled = true;
+    const { data: existing } = await supabase.from("likes").select("post_id").eq("post_id",postId).eq("user_id",session.user.id).maybeSingle();
+    const result = existing
+      ? await supabase.from("likes").delete().eq("post_id",postId).eq("user_id",session.user.id)
+      : await supabase.from("likes").insert({post_id:postId,user_id:session.user.id});
+    if (result.error) notify("Bəyənmə qeydə alınmadı: "+result.error.message);
+    button.disabled = false;
+    if (!result.error) renderSocialFeed();
+  }));
+  feed.querySelectorAll("[data-comments]").forEach(button => button.addEventListener("click", async () => {
+    const card = button.closest("[data-post-id]");
+    const area = card.querySelector(".comment-area");
+    area.hidden = !area.hidden;
+    if (!area.hidden) await loadPostComments(card.dataset.postId);
+  }));
+  feed.querySelectorAll("[data-comment-form]").forEach(form => form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const { data: { session } } = await supabase.auth.getSession();
+    if (!session) { openAuth("login"); return; }
+    const postId = form.closest("[data-post-id]").dataset.postId;
+    const input = form.elements.comment;
+    const body = input.value.trim();
+    if (!body) return;
+    const button = form.querySelector("button");
+    button.disabled = true;
+    const { error } = await supabase.from("comments").insert({post_id:postId,user_id:session.user.id,body});
+    button.disabled = false;
+    if (error) notify("Şərh göndərilmədi: "+error.message);
+    else { input.value = ""; await loadPostComments(postId); }
+  }));
+}
+async function loadPostComments(postId) {
+  const supabase = await supabasePromise;
+  const target = document.getElementById("comments-"+postId);
+  if (!target) return;
+  const { data: comments, error } = await supabase.from("comments").select("id,user_id,body,created_at").eq("post_id",postId).order("created_at",{ascending:true}).limit(50);
+  if (error) { target.textContent = "Şərhləri yükləmək olmadı."; return; }
+  if (!comments?.length) { target.innerHTML = '<p class="muted">Hələ şərh yoxdur. İlk şərhi sən yaz.</p>'; return; }
+  const ids = [...new Set(comments.map(c=>c.user_id))];
+  const { data: people } = await supabase.from("profiles").select("id,full_name").in("id",ids);
+  const names = Object.fromEntries((people||[]).map(p=>[p.id,p.full_name||"İstifadəçi"]));
+  target.innerHTML = comments.map(c=>`<div class="comment-item"><strong>${escapeHtml(names[c.user_id]||"İstifadəçi")}</strong><span>${escapeHtml(c.body)}</span></div>`).join("");
+}
+async function showCreatePost() {
+  const supabase = await supabasePromise;
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) { openAuth("login"); return; }
+  const content = document.querySelector(".content");
+  content.innerHTML = `<div class="create-post-page"><div class="section-heading"><div><h2>Paylaşım yarat</h2><p class="muted">BAZAR icması ilə yeniliklərini bölüş</p></div><button class="text-btn" id="postBack">← Lentə qayıt</button></div>
+    <form id="createPostForm" class="seller-card seller-form"><label>Paylaşım mətni<textarea id="postCaption" rows="5" maxlength="2000" placeholder="Nə paylaşmaq istəyirsən?"></textarea></label>
+    <label>Şəkil və ya video linki<input id="postMedia" type="url" placeholder="https://..."></label>
+    <p class="muted">Hazırda şəkil/video üçün internetdə yerləşən birbaşa link istifadə olunur. Fayl yükləmə növbəti mərhələdə əlavə ediləcək.</p>
+    <button class="primary-btn" id="publishPost" type="submit">Paylaş</button><p id="postMessage" class="profile-message" role="status"></p></form></div>`;
+  document.getElementById("postBack").addEventListener("click",()=>location.reload());
+  document.getElementById("createPostForm").addEventListener("submit",async event=>{
+    event.preventDefault();
+    const caption=document.getElementById("postCaption").value.trim();
+    const media_url=document.getElementById("postMedia").value.trim();
+    const message=document.getElementById("postMessage");
+    if(!caption&&!media_url){message.textContent="Mətn və ya şəkil/video linki əlavə et.";return;}
+    const button=document.getElementById("publishPost");button.disabled=true;button.textContent="Paylaşılır...";
+    const {error}=await supabase.from("posts").insert({author_id:session.user.id,caption:caption||null,media_url:media_url||null});
+    button.disabled=false;button.textContent="Paylaş";
+    if(error) message.textContent="Paylaşım alınmadı: "+error.message;
+    else {notify("Paylaşım lentə əlavə edildi.");location.reload();}
+  });
+}
 async function showSellerCabinet() {
   const supabase = await supabasePromise;
   const { data: { session } } = await supabase.auth.getSession();
@@ -336,24 +442,15 @@ document.getElementById("loginButton").addEventListener("click", async () => {
     else { await refreshAuthUI(null); notify("Hesabdan çıxış edildi."); }
   } else openAuth("login");
 });
-document.getElementById("shareButton").addEventListener("click", async () => {
-  const supabase = await supabasePromise;
-  const { data } = await supabase.auth.getSession();
-  if (!data.session) openAuth("login");
-  else notify("Paylaşım yaratmaq bölməsi növbəti mərhələdə aktivləşdiriləcək.");
-});
+document.getElementById("shareButton").addEventListener("click", () => showCreatePost().catch(error=>notify(error.message)));
 document.getElementById("storeButton").addEventListener("click", async () => {
   const supabase = await supabasePromise;
   const { data } = await supabase.auth.getSession();
   if (!data.session) openAuth("signup");
   else showSellerCabinet().catch(error => notify(error.message));
 });
-document.getElementById("refreshButton").addEventListener("click", () => notify("Lent yeniləndi."));
-document.querySelectorAll(".like-btn").forEach(button => button.addEventListener("click", () => {
-  button.classList.toggle("liked");
-  button.firstChild.textContent = button.classList.contains("liked") ? "♥ " : "♡ ";
-  notify(button.classList.contains("liked") ? "Paylaşımı bəyəndin" : "Bəyənmə geri götürüldü");
-}));
+document.getElementById("refreshButton").addEventListener("click", () => renderSocialFeed().then(()=>notify("Lent yeniləndi.")));
+
 document.querySelectorAll(".save-btn").forEach(button => button.addEventListener("click", async () => {
   const supabase = await supabasePromise;
   const { data } = await supabase.auth.getSession();
@@ -364,6 +461,7 @@ document.getElementById("searchInput").addEventListener("keydown", event => {
   if (event.key === "Enter" && event.target.value.trim()) notify("Axtarış sistemi növbəti mərhələdə qoşulacaq.");
 });
 supabasePromise.then(supabase => {
+  renderSocialFeed();
   supabase.auth.onAuthStateChange((event, session) => {
     refreshAuthUI(session);
     if (event === "PASSWORD_RECOVERY") openAuth("recovery");
