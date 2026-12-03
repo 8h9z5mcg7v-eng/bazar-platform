@@ -60,6 +60,7 @@ function ensureAuthDialog() {
   dialog.querySelector("#forgotPassword").addEventListener("click", sendPasswordReset);
 }
 let authMode = "login";
+let socialFeedMode = "forYou";
 function setAuthMode(mode) {
   authMode = mode;
   const signup = mode === "signup";
@@ -228,28 +229,61 @@ async function sendPasswordReset() {
 
 ensureAuthDialog();
 document.getElementById("registerButton").addEventListener("click", () => openAuth("signup"));
-async function renderSocialFeed() {
+async function renderSocialFeed(mode = socialFeedMode) {
+  socialFeedMode = mode;
   const supabase = await supabasePromise;
   const feed = document.getElementById("feed");
   if (!feed) return;
-  const { data: posts, error } = await supabase.from("posts")
-    .select("id,author_id,caption,media_url,created_at").order("created_at", { ascending: false }).limit(30);
-  if (error) { feed.innerHTML = '<div class="empty-card"><p>Lent yüklənmədi. Bir az sonra yenilə.</p></div>'; return; }
-  if (!posts?.length) {
-    feed.innerHTML = '<div class="empty-card"><div class="empty-icon">✧</div><h3>Hələ paylaşım yoxdur</h3><p>İlk paylaşımı sən et və BAZAR icmasını canlandır!</p></div>';
-    return;
-  }
   const userResult = await supabase.auth.getUser();
   const currentUser = userResult.data?.user;
+  let followedUserIds = new Set();
+  let followedShopIds = new Set();
+  let followedShopOwnerIds = new Set();
+  if (currentUser) {
+    const [{ data: userFollows, error: userFollowError }, { data: shopFollows, error: shopFollowError }] = await Promise.all([
+      supabase.from("follows").select("following_id").eq("follower_id", currentUser.id),
+      supabase.from("shop_follows").select("shop_id").eq("user_id", currentUser.id)
+    ]);
+    if (userFollowError || shopFollowError) {
+      feed.innerHTML = '<div class="empty-card"><p>İzləmə məlumatları yüklənmədi. Bir az sonra yenilə.</p></div>';
+      return;
+    }
+    followedUserIds = new Set((userFollows || []).map(row => row.following_id));
+    followedShopIds = new Set((shopFollows || []).map(row => row.shop_id));
+    if (followedShopIds.size) {
+      const { data: followedShops } = await supabase.from("shops").select("id,owner_id").in("id", [...followedShopIds]);
+      followedShopOwnerIds = new Set((followedShops || []).map(shop => shop.owner_id).filter(Boolean));
+    }
+  }
+  const followedAuthorIds = new Set([...followedUserIds, ...followedShopOwnerIds]);
+  const { data: posts, error } = await supabase.from("posts")
+    .select("id,author_id,caption,media_url,created_at").order("created_at", { ascending: false }).limit(60);
+  if (error) { feed.innerHTML = '<div class="empty-card"><p>Lent yüklənmədi. Bir az sonra yenilə.</p></div>'; return; }
+  let displayPosts = posts || [];
+  if (mode === "following") displayPosts = displayPosts.filter(post => followedAuthorIds.has(post.author_id));
+  else displayPosts = [...displayPosts].sort((a,b) => {
+    const priority = Number(followedAuthorIds.has(b.author_id)) - Number(followedAuthorIds.has(a.author_id));
+    return priority || new Date(b.created_at) - new Date(a.created_at);
+  });
+  const tabs = '<div class="feed-mode-tabs"><button type="button" data-feed-mode="forYou" class="' + (mode === "forYou" ? "active" : "") + '">Sənin üçün</button><button type="button" data-feed-mode="following" class="' + (mode === "following" ? "active" : "") + '">İzlədiklərin</button></div>';
+  if (!displayPosts.length) {
+    feed.innerHTML = tabs + (mode === "following"
+      ? '<div class="empty-card"><div class="empty-icon">♡</div><h3>İzlədiklərindən hələ paylaşım yoxdur</h3><p>Kəşf et və maraqlı istifadəçiləri, mağazaları izlə. Onların paylaşımları burada görünəcək.</p><button class="outline-btn" id="feedDiscover">İnsanları kəşf et</button></div>'
+      : '<div class="empty-card"><div class="empty-icon">✧</div><h3>Hələ paylaşım yoxdur</h3><p>İlk paylaşımı sən et və BAZAR icmasını canlandır!</p></div>');
+    feed.querySelectorAll("[data-feed-mode]").forEach(button => button.addEventListener("click", () => renderSocialFeed(button.dataset.feedMode)));
+    const discoverButton = document.getElementById("feedDiscover");
+    if (discoverButton) discoverButton.addEventListener("click", () => showDiscover().catch(error => notify(error.message)));
+    return;
+  }
   let savedIds = new Set();
   if (currentUser) {
     const { data: savedRows } = await supabase.from("saved_posts").select("post_id").eq("user_id", currentUser.id);
     savedIds = new Set((savedRows || []).map(row => row.post_id));
   }
-  const ids = [...new Set(posts.map(p => p.author_id))];
+  const ids = [...new Set(displayPosts.map(p => p.author_id))];
   const { data: profiles } = await supabase.from("profiles").select("id,full_name,username").in("id", ids);
   const profileMap = Object.fromEntries((profiles || []).map(p => [p.id,p]));
-  const cards = await Promise.all(posts.map(async post => {
+  const cards = await Promise.all(displayPosts.map(async post => {
     const [{ count: likeCount }, { count: commentCount }, likedResult] = await Promise.all([
       supabase.from("likes").select("post_id", {count:"exact",head:true}).eq("post_id",post.id),
       supabase.from("comments").select("id", {count:"exact",head:true}).eq("post_id",post.id),
@@ -260,14 +294,15 @@ async function renderSocialFeed() {
     const avatar = name.trim().charAt(0).toUpperCase() || "B";
     const media = post.media_url ? ( /\.(mp4|webm)(\?|$)/i.test(post.media_url) ? `<video class="post-media" src="${escapeAttr(post.media_url)}" controls playsinline></video>` : `<img class="post-media" src="${escapeAttr(post.media_url)}" alt="Paylaşım şəkli" loading="lazy">` ) : "";
     return `<article class="post-card live-post" data-post-id="${post.id}">
-      <div class="post-head"><div class="avatar">${escapeHtml(avatar)}</div><div><strong>${escapeHtml(name)}</strong><small>${profile.username ? "@"+escapeHtml(profile.username)+" · " : ""}${new Date(post.created_at).toLocaleString("az-AZ")}</small></div></div>
+      <div class="post-head"><div class="avatar">${escapeHtml(avatar)}</div><div><strong>${escapeHtml(name)}</strong><small>${profile.username ? "@"+escapeHtml(profile.username)+" · " : ""}${new Date(post.created_at).toLocaleString("az-AZ")}</small></div>${followedAuthorIds.has(post.author_id) ? '<span class="followed-post-tag">İzlədiyin</span>' : ''}</div>
       ${post.caption ? `<p class="post-copy live-caption">${escapeHtml(post.caption)}</p>` : ""}
       ${media}
       <div class="post-actions"><button class="like-btn ${likedResult.data ? "liked" : ""}" data-like><span>${likedResult.data ? "♥" : "♡"}</span> <span>${likeCount || 0} bəyənmə</span></button><button data-comments>♧ <span>${commentCount || 0} şərh</span></button><button class="save-post-btn ${savedIds.has(post.id) ? "saved" : ""}" data-save-post>${savedIds.has(post.id) ? "★ Saxlanılıb" : "☆ Yadda saxla"}</button></div>
       <div class="comment-area" hidden><div class="comment-list" id="comments-${post.id}"></div><form class="comment-form" data-comment-form><input name="comment" maxlength="1000" placeholder="Şərh yaz..." required><button type="submit">Göndər</button></form></div>
     </article>`;
   }));
-  feed.innerHTML = cards.join("");
+  feed.innerHTML = tabs + cards.join("");
+  feed.querySelectorAll("[data-feed-mode]").forEach(button => button.addEventListener("click", () => renderSocialFeed(button.dataset.feedMode)));
   feed.querySelectorAll("[data-save-post]").forEach(button => button.addEventListener("click", async () => {
     const postId = button.closest("[data-post-id]").dataset.postId;
     const { data: { session } } = await supabase.auth.getSession();
@@ -680,7 +715,25 @@ async function showMarket() {
   } else if (!shops?.length) {
     shopsGrid.innerHTML = '<div class="empty-card"><p>Hələ təsdiqlənmiş mağaza yoxdur.</p></div>';
   } else {
-     shopsGrid.innerHTML = shops.map(shop => '<article class="market-shop-card" data-search="' + escapeAttr((shop.name + " " + (shop.description || "")).toLowerCase()) + '"><div class="market-shop-avatar">▦</div><div><strong>' + escapeHtml(shop.name) + '</strong><p>' + escapeHtml(shop.description || "BAZAR mağazası") + '</p></div><span class="seller-status approved">Təsdiqlənib</span></article>').join("");
+    const { data: { session: marketSession } } = await supabase.auth.getSession();
+    let followedShopIds = new Set();
+    if (marketSession) {
+      const { data: shopFollows } = await supabase.from("shop_follows").select("shop_id").eq("user_id", marketSession.user.id);
+      followedShopIds = new Set((shopFollows || []).map(row => row.shop_id));
+    }
+    shopsGrid.innerHTML = shops.map(shop => '<article class="market-shop-card" data-search="' + escapeAttr((shop.name + " " + (shop.description || "")).toLowerCase()) + '"><div class="market-shop-avatar">▦</div><div><strong>' + escapeHtml(shop.name) + '</strong><p>' + escapeHtml(shop.description || "BAZAR mağazası") + '</p><button class="shop-follow-btn ' + (followedShopIds.has(shop.id) ? 'following' : '') + '" data-shop-follow="' + escapeAttr(shop.id) + '">' + (followedShopIds.has(shop.id) ? '✓ İzləyirsən' : '+ Mağazanı izlə') + '</button></div><span class="seller-status approved">Təsdiqlənib</span></article>').join("");
+    shopsGrid.querySelectorAll("[data-shop-follow]").forEach(button => button.addEventListener("click", async () => {
+      if (!marketSession) { openAuth("login"); return; }
+      const shopId = button.dataset.shopFollow;
+      const isFollowing = button.classList.contains("following");
+      button.disabled = true;
+      const result = isFollowing
+        ? await supabase.from("shop_follows").delete().eq("user_id", marketSession.user.id).eq("shop_id", shopId)
+        : await supabase.from("shop_follows").insert({ user_id: marketSession.user.id, shop_id: shopId });
+      button.disabled = false;
+      if (result.error) notify("Mağazanı izləmək olmadı: " + result.error.message);
+      else await showMarket();
+    }));
   }
   const { data: products, error } = await supabase.from("products")
     .select("id,name,description,price,image_url,category,shops(id,name,owner_id)")
