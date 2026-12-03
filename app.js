@@ -24,8 +24,9 @@ function ensureAuthDialog() {
       <h2 id="authTitle">Hesabına daxil ol</h2>
       <p class="auth-subtitle" id="authSubtitle">BAZAR icmasına xoş gəlmisən.</p>
       <label id="nameField" class="auth-field" hidden>Ad və soyad<input id="fullName" type="text" autocomplete="name" placeholder="Ad Soyad"></label>
-      <label class="auth-field">E-poçt<input id="authEmail" type="email" autocomplete="email" required placeholder="email@example.com"></label>
-      <label class="auth-field">Şifrə<input id="authPassword" type="password" autocomplete="current-password" minlength="8" required placeholder="Ən azı 8 simvol"></label>
+      <label id="emailField" class="auth-field">E-poçt<input id="authEmail" type="email" autocomplete="email" required placeholder="email@example.com"></label>
+      <label id="passwordField" class="auth-field">Şifrə<input id="authPassword" type="password" autocomplete="current-password" minlength="8" required placeholder="Ən azı 8 simvol"></label>
+      <button type="button" id="forgotPassword" class="forgot-password">Şifrəni unutdum?</button>
       <p id="authError" class="auth-error" role="alert"></p>
       <button id="authSubmit" class="primary-btn auth-submit" type="submit">Daxil ol</button>
       <p class="auth-switch"><span id="switchText">Hesabın yoxdur?</span> <button type="button" id="switchMode">Qeydiyyatdan keç</button></p>
@@ -36,17 +37,25 @@ function ensureAuthDialog() {
   dialog.addEventListener("click", event => { if (event.target === dialog) dialog.close(); });
   dialog.querySelector("#switchMode").addEventListener("click", () => setAuthMode(authMode === "login" ? "signup" : "login"));
   dialog.querySelector("#authForm").addEventListener("submit", submitAuth);
+  dialog.querySelector("#forgotPassword").addEventListener("click", sendPasswordReset);
 }
 let authMode = "login";
 function setAuthMode(mode) {
   authMode = mode;
   const signup = mode === "signup";
-  document.getElementById("authTitle").textContent = signup ? "BAZAR-a qoşul" : "Hesabına daxil ol";
-  document.getElementById("authSubtitle").textContent = signup ? "Yeni hesabını bir neçə addımda yarat." : "BAZAR icmasına xoş gəlmisən.";
+  const recovery = mode === "recovery";
+  document.getElementById("authTitle").textContent = recovery ? "Yeni şifrə yarat" : signup ? "BAZAR-a qoşul" : "Hesabına daxil ol";
+  document.getElementById("authSubtitle").textContent = recovery ? "Hesabın üçün yeni şifrə təyin et." : signup ? "Yeni hesabını bir neçə addımda yarat." : "BAZAR icmasına xoş gəlmisən.";
   document.getElementById("nameField").hidden = !signup;
+  document.getElementById("emailField").hidden = recovery;
+  document.getElementById("authEmail").required = !recovery;
+  document.getElementById("passwordField").querySelector("input").placeholder = recovery ? "Yeni şifrə (ən azı 8 simvol)" : "Ən azı 8 simvol";
+  document.getElementById("forgotPassword").hidden = signup || recovery;
+  document.querySelector(".auth-switch").hidden = recovery;
+  document.querySelector(".auth-legal").hidden = recovery;
   document.getElementById("fullName").required = signup;
   document.getElementById("authPassword").autocomplete = signup ? "new-password" : "current-password";
-  document.getElementById("authSubmit").textContent = signup ? "Qeydiyyatdan keç" : "Daxil ol";
+  document.getElementById("authSubmit").textContent = recovery ? "Şifrəni yenilə" : signup ? "Qeydiyyatdan keç" : "Daxil ol";
   document.getElementById("switchText").textContent = signup ? "Artıq hesabın var?" : "Hesabın yoxdur?";
   document.getElementById("switchMode").textContent = signup ? "Daxil ol" : "Qeydiyyatdan keç";
   document.getElementById("authError").textContent = "";
@@ -90,7 +99,14 @@ async function submitAuth(event) {
   submit.disabled = true;
   submit.textContent = "Gözlə...";
   try {
-    if (authMode === "signup") {
+    if (authMode === "recovery") {
+      if (password.length < 8) throw new Error("Yeni şifrə ən azı 8 simvol olmalıdır.");
+      const { error } = await supabase.auth.updateUser({ password });
+      if (error) throw error;
+      document.getElementById("authDialog").close();
+      setAuthMode("login");
+      notify("Şifrən yeniləndi. İndi yeni şifrə ilə daxil ola bilərsən.");
+    } else if (authMode === "signup") {
       if (!fullName) throw new Error("Ad və soyadını daxil et.");
       const { data, error } = await supabase.auth.signUp({
         email, password, options: { data: { full_name: fullName } }
@@ -117,7 +133,35 @@ async function submitAuth(event) {
     errorBox.textContent = error.message || "Xəta baş verdi. Yenidən yoxla.";
   } finally {
     submit.disabled = false;
-    submit.textContent = authMode === "signup" ? "Qeydiyyatdan keç" : "Daxil ol";
+    submit.textContent = authMode === "recovery" ? "Şifrəni yenilə" : authMode === "signup" ? "Qeydiyyatdan keç" : "Daxil ol";
+  }
+}
+
+async function sendPasswordReset() {
+  const email = document.getElementById("authEmail").value.trim();
+  const errorBox = document.getElementById("authError");
+  errorBox.textContent = "";
+  if (!email) {
+    errorBox.textContent = "Əvvəlcə e-poçt ünvanını daxil et.";
+    document.getElementById("authEmail").focus();
+    return;
+  }
+  const button = document.getElementById("forgotPassword");
+  button.disabled = true;
+  button.textContent = "Göndərilir...";
+  try {
+    const supabase = await supabasePromise;
+    const { error } = await supabase.auth.resetPasswordForEmail(email, {
+      redirectTo: "https://8h9z5mcg7v-eng.github.io/bazar-platform/"
+    });
+    if (error) throw error;
+    document.getElementById("authDialog").close();
+    notify("Əgər bu e-poçtla hesab varsa, şifrə yeniləmə linki göndərildi. Gmail-in Spam qovluğunu da yoxla.");
+  } catch (error) {
+    errorBox.textContent = error.message || "Link göndərilmədi. Bir az sonra yenidən yoxla.";
+  } finally {
+    button.disabled = false;
+    button.textContent = "Şifrəni unutdum?";
   }
 }
 
@@ -170,7 +214,10 @@ document.getElementById("searchInput").addEventListener("keydown", event => {
   if (event.key === "Enter" && event.target.value.trim()) notify("Axtarış sistemi növbəti mərhələdə qoşulacaq.");
 });
 supabasePromise.then(supabase => {
-  supabase.auth.onAuthStateChange((_event, session) => { refreshAuthUI(session); });
+  supabase.auth.onAuthStateChange((event, session) => {
+    refreshAuthUI(session);
+    if (event === "PASSWORD_RECOVERY") openAuth("recovery");
+  });
   return supabase.auth.getSession();
 }).then(({ data, error }) => {
   if (error) notify("Hesab statusunu yoxlamaq mümkün olmadı.");
