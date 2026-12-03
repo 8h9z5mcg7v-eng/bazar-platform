@@ -180,8 +180,18 @@ async function showNotifications(){
   const icon={like:"♥",comment:"♧",follow:"＋",shop_follow:"▦",message:"✉",order:"🛍",order_status:"📦"}[row.type]||"✦";
   const statusNames={pending:"Yeni",confirmed:"Təsdiqləndi",shipped:"Göndərildi",completed:"Tamamlandı",cancelled:"Ləğv edildi"};
   const message=row.type==="order_status"?"Sifarişinin statusu dəyişdi: "+(statusNames[row.order_status]||row.order_status):labels[row.type]||"səninlə əlaqə qurdu.";
-  return '<article class="notification-card '+(row.read_at?"":"unread")+'" data-notification="'+row.id+'"><span class="notification-icon">'+icon+'</span><div class="notification-copy"><p>'+(row.type==="order_status"?"<strong>BAZAR sifarişi</strong> ": "<strong>"+escapeHtml(name)+"</strong> ")+escapeHtml(message)+'</p><small>'+new Date(row.created_at).toLocaleString("az-AZ")+'</small></div>'+(row.read_at?'<span class="notification-read">Oxunub</span>':'<button class="notification-mark" data-mark-notification="'+row.id+'">Oxundu</button>')+'</article>';
+  return '<article class="notification-card '+(row.read_at?"":"unread")+'" data-notification="'+row.id+'"><span class="notification-icon">'+icon+'</span><div class="notification-copy"><p>'+(row.type==="order_status"?"<strong>BAZAR sifarişi</strong> ": "<strong>"+escapeHtml(name)+"</strong> ")+escapeHtml(message)+'</p><small>'+new Date(row.created_at).toLocaleString("az-AZ")+'</small></div>'+(row.read_at?'<span class="notification-read">Oxunub</span>':'<button class="notification-mark" data-mark-notification="'+row.id+'">Oxundu</button>')+((row.order_id && (row.type==="order" || row.type==="order_status"))?'<button class="notification-open-order" data-open-order="'+escapeAttr(row.order_id)+'" data-notification-id="'+row.id+'">Sifarişə bax</button>':"")+'</article>';
  }).join("")+'</div>';
+ list.querySelectorAll("[data-open-order]").forEach(button=>button.addEventListener("click",async()=>{
+  button.disabled=true;
+  const card=button.closest("[data-notification]");
+  if(card?.classList.contains("unread")){
+   const {error}=await supabase.from("notifications").update({read_at:new Date().toISOString()}).eq("id",button.dataset.notificationId).eq("recipient_id",session.user.id);
+   if(error){button.disabled=false;notify("Bildiriş oxunmadı: "+error.message);return;}
+   await refreshNotificationCount(session);
+  }
+  await showOrders(button.dataset.openOrder);
+ }));
  list.querySelectorAll("[data-mark-notification]").forEach(button=>button.addEventListener("click",async()=>{
   button.disabled=true;const {error}=await supabase.from("notifications").update({read_at:new Date().toISOString()}).eq("id",button.dataset.markNotification).eq("recipient_id",session.user.id);
   if(error){button.disabled=false;notify("Bildiriş oxunmadı: "+error.message);}else{await refreshNotificationCount(session);await showNotifications();}
@@ -676,7 +686,7 @@ async function showCart() {
   await updateCartBadge();
 }
 
-async function showOrders() {
+async function showOrders(focusOrderId = null) {
   const supabase = await supabasePromise;
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) { openAuth("login"); return; }
@@ -706,7 +716,7 @@ async function showOrders() {
     }
   }
   const buyerMarkup = (buyerOrders || []).length ? (buyerOrders || []).map(order =>
-    '<article class="order-card"><div class="order-card-main"><div><strong>' + escapeHtml(order.products?.name || "Məhsul") + '</strong><small>' + escapeHtml(order.products?.shops?.name || "BAZAR mağazası") + ' · ' + new Date(order.created_at).toLocaleDateString("az-AZ") + '</small></div><span class="order-status">' + escapeHtml(({pending:"Gözləyir",confirmed:"Təsdiqləndi",shipped:"Göndərildi",completed:"Tamamlandı",cancelled:"Ləğv edildi"}[order.status] || order.status)) + '</span></div><div class="order-card-bottom"><span>' + order.quantity + ' ədəd</span><strong>' + Number(order.total).toFixed(2) + ' AZN</strong></div></article>'
+    '<article class="order-card" data-order-card="' + escapeAttr(order.id) + '"><div class="order-card-main"><div><strong>' + escapeHtml(order.products?.name || "Məhsul") + '</strong><small>' + escapeHtml(order.products?.shops?.name || "BAZAR mağazası") + ' · ' + new Date(order.created_at).toLocaleDateString("az-AZ") + '</small></div><span class="order-status">' + escapeHtml(({pending:"Gözləyir",confirmed:"Təsdiqləndi",shipped:"Göndərildi",completed:"Tamamlandı",cancelled:"Ləğv edildi"}[order.status] || order.status)) + '</span></div><div class="order-card-bottom"><span>' + order.quantity + ' ədəd</span><strong>' + Number(order.total).toFixed(2) + ' AZN</strong></div></article>'
   ).join("") : '<div class="empty-card"><h3>Hələ sifarişin yoxdur</h3><p>Mağazalar bölməsindən məhsul seçib sifariş verə bilərsən.</p></div>';
 
   const buyerIds = [...new Set((sellerOrders || []).map(order => order.buyer_id))];
@@ -720,12 +730,17 @@ async function showOrders() {
       '<option value="' + status + '"' + (order.status === status ? " selected" : "") + '>' +
       ({pending:"Yeni",confirmed:"Təsdiqləndi",shipped:"Göndərildi",completed:"Tamamlandı",cancelled:"Ləğv edildi"}[status]) + '</option>'
     ).join("");
-    return '<article class="order-card"><div class="order-card-main"><div><strong>' + escapeHtml(order.products?.name || "Məhsul") + '</strong><small>Sifarişçi: ' + escapeHtml(buyerProfiles[order.buyer_id] || "İstifadəçi") + ' · ' + new Date(order.created_at).toLocaleDateString("az-AZ") + '</small></div><strong>' + Number(order.total).toFixed(2) + ' AZN</strong></div><div class="order-card-bottom"><span>' + order.quantity + ' ədəd</span><label class="order-select-label">Status <select data-order-status="' + order.id + '">' + options + '</select></label></div></article>';
+    return '<article class="order-card" data-order-card="' + escapeAttr(order.id) + '"><div class="order-card-main"><div><strong>' + escapeHtml(order.products?.name || "Məhsul") + '</strong><small>Sifarişçi: ' + escapeHtml(buyerProfiles[order.buyer_id] || "İstifadəçi") + ' · ' + new Date(order.created_at).toLocaleDateString("az-AZ") + '</small></div><strong>' + Number(order.total).toFixed(2) + ' AZN</strong></div><div class="order-card-bottom"><span>' + order.quantity + ' ədəd</span><label class="order-select-label">Status <select data-order-status="' + order.id + '">' + options + '</select></label></div></article>';
   }).join("") : '<div class="empty-card"><h3>Mağazana sifariş gəlməyib</h3><p>Alıcılar məhsullarını sifariş etdikdə burada görünəcək.</p></div>';
 
   document.getElementById("ordersContent").innerHTML =
     '<section class="orders-section"><h3>Mənim alışlarım</h3>' + buyerMarkup + '</section>' +
     (shopIds.length ? '<section class="orders-section"><h3>Mağazama gələn sifarişlər</h3>' + sellerMarkup + '</section>' : '');
+  if (focusOrderId) {
+    const targetOrder = [...document.querySelectorAll("[data-order-card]")].find(card => card.dataset.orderCard === focusOrderId);
+    if (targetOrder) { targetOrder.scrollIntoView({ behavior: "smooth", block: "center" }); targetOrder.classList.add("focused-order"); }
+    else notify("Bu sifariş siyahıda tapılmadı.");
+  }
   document.querySelectorAll("[data-order-status]").forEach(select => select.addEventListener("change", async () => {
     const oldValue = select.dataset.previous || select.querySelector("option[selected]")?.value || "pending";
     select.disabled = true;
