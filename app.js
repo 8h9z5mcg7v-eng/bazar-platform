@@ -128,7 +128,7 @@ async function refreshUnreadCount(sessionOverride) {
     const result = await supabase.auth.getSession();
     session = result.data?.session || null;
   }
-  const badges = [document.getElementById("unreadCount"), document.getElementById("unreadTopCount")].filter(Boolean);
+  const badges = [document.getElementById("unreadCount"), document.getElementById("unreadTopCount"), document.getElementById("bottomUnreadCount")].filter(Boolean);
   const bell = document.getElementById("messagesBell");
   if (!session?.user) {
     badges.forEach(badge => { badge.hidden = true; badge.textContent = "0"; });
@@ -658,7 +658,7 @@ async function showMarket() {
   } else if (!shops?.length) {
     shopsGrid.innerHTML = '<div class="empty-card"><p>Hələ təsdiqlənmiş mağaza yoxdur.</p></div>';
   } else {
-    shopsGrid.innerHTML = shops.map(shop => '<article class="market-shop-card"><div class="market-shop-avatar">▦</div><div><strong>' + escapeHtml(shop.name) + '</strong><p>' + escapeHtml(shop.description || "BAZAR mağazası") + '</p></div><span class="seller-status approved">Təsdiqlənib</span></article>').join("");
+     shopsGrid.innerHTML = shops.map(shop => '<article class="market-shop-card" data-search="' + escapeAttr((shop.name + " " + (shop.description || "")).toLowerCase()) + '"><div class="market-shop-avatar">▦</div><div><strong>' + escapeHtml(shop.name) + '</strong><p>' + escapeHtml(shop.description || "BAZAR mağazası") + '</p></div><span class="seller-status approved">Təsdiqlənib</span></article>').join("");
   }
   const { data: products, error } = await supabase.from("products")
     .select("id,name,description,price,image_url,category,shops(id,name,owner_id)")
