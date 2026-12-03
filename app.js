@@ -150,12 +150,12 @@ async function refreshUnreadCount(sessionOverride) {
 }
 
 async function refreshNotificationCount(sessionOverride) {
- const badge=document.getElementById("notificationCount"); if(!badge)return;
+ const badges=[document.getElementById("notificationCount"),document.getElementById("notificationSideCount")].filter(Boolean); if(!badges.length)return;
  const supabase=await supabasePromise; let session=sessionOverride;
  if(session===undefined){const r=await supabase.auth.getSession();session=r.data.session;}
- if(!session?.user){badge.hidden=true;badge.textContent="0";return;}
+ if(!session?.user){badges.forEach(b=>{b.hidden=true;b.textContent="0";});return;}
  const {count,error}=await supabase.from("notifications").select("id",{count:"exact",head:true}).eq("recipient_id",session.user.id).is("read_at",null);
- if(error)return; badge.textContent=count>99?"99+":String(count||0);badge.hidden=!count;
+ if(error)return; badges.forEach(b=>{b.textContent=count>99?"99+":String(count||0);b.hidden=!count;});
 }
 async function showNotifications(){
  const supabase=await supabasePromise;const {data:{session}}=await supabase.auth.getSession();
@@ -1079,6 +1079,7 @@ document.querySelectorAll("[data-view]").forEach(item => item.addEventListener("
   notify((labels[view] || "Bölmə") + " — növbəti mərhələdə aktivləşdiriləcək.");
 }));
 document.getElementById("messagesBell").addEventListener("click", () => showMessages().catch(error=>notify(error.message)));
+document.getElementById("notificationsBell").addEventListener("click", () => showNotifications().catch(error=>notify(error.message)));
 document.getElementById("mobileShareButton").addEventListener("click", () => showCreatePost().catch(error=>notify(error.message)));
 document.getElementById("loginButton").addEventListener("click", async () => {
   const supabase = await supabasePromise;
