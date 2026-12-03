@@ -80,3 +80,5 @@
 .admin-request small { display: block; margin-top: 5px; }
 .admin-actions { display: flex; gap: 8px; flex-wrap: wrap; }
 .admin-actions button { padding: 9px 12px; font-size: 13px; }
+
+.market-shops-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:14px;margin:12px 0 28px}.market-shop-card{display:flex;align-items:center;gap:12px;padding:16px;background:#fff;border:1px solid #e8eaf0;border-radius:16px;box-shadow:0 4px 16px rgba(20,30,50,.04)}.market-shop-avatar{width:44px;height:44px;display:grid;place-items:center;flex-shrink:0;border-radius:13px;background:#f1f3f8;font-size:22px}.market-shop-card>div:nth-child(2){flex:1;min-width:0}.market-shop-card p{margin:5px 0 0;color:#737987;font-size:13px;overflow-wrap:anywhere}.market-shop-card .seller-status{white-space:nowrap}
