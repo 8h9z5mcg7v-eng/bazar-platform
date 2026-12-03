@@ -6,14 +6,14 @@
   <meta name="theme-color" content="#f6f7f9">
   <meta name="description" content="BAZAR — paylaş, kəşf et və alış-veriş et.">
   <title>BAZAR — Sosial alış-veriş</title>
-  <link rel="stylesheet" href="style.css?v=20261203-messages1">
+  <link rel="stylesheet" href="style.css?v=20261203-readstatus1">
 </head>
 <body>
   <header class="topbar">
     <a class="brand" href="#" aria-label="BAZAR ana səhifə">BAZAR<span>.</span></a>
     <label class="search"><span>⌕</span><input id="searchInput" type="search" placeholder="Məhsul, mağaza və ya paylaşım axtar"></label>
     <nav class="top-actions">
-      <button class="icon-btn" aria-label="Bildirişlər">♧</button>
+      <button class="icon-btn messages-bell" id="messagesBell" aria-label="Mesajlar">✉<span class="unread-count" id="unreadTopCount" hidden>0</span></button>
       <button class="login-btn" id="registerButton">Qeydiyyat</button>
       <button class="login-btn" id="loginButton">Daxil ol</button>
     </nav>
@@ -24,7 +24,7 @@
       <button class="side-link" data-view="discover">✧ <span>Kəşf et</span></button>
       <button class="side-link" data-view="market">▦ <span>Mağazalar</span></button>
       <button class="side-link" data-view="saved">♡ <span>Yadda saxlanılanlar</span></button>
-      <button class="side-link" data-view="messages">✉ <span>Mesajlar</span></button>
+      <button class="side-link" data-view="messages">✉ <span>Mesajlar</span><span class="unread-count side-unread" id="unreadCount" hidden>0</span></button>
       <div class="side-divider"></div>
       <p class="side-caption">BAZAR-da</p>
       <button class="side-link" data-view="sell">＋ <span>Satışa başla</span></button>
@@ -61,6 +61,6 @@
     </aside>
   </main>
   <div class="toast" id="toast" role="status"></div>
-  <script type="module" src="app.js?v=20261203-discover1"></script>
+  <script type="module" src="app.js?v=20261203-readstatus1"></script>
 </body>
 </html>
