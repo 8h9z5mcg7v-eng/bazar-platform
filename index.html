@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f6f7f9">
   <meta name="description" content="BAZAR — paylaş, kəşf et və alış-veriş et.">
   <title>BAZAR — Sosial alış-veriş</title>
-  <link rel="stylesheet" href="style.css?v=20261203-personal1">
+  <link rel="stylesheet" href="style.css?v=20261203-notifications1">
 </head>
 <body>
   <header class="topbar">
@@ -14,6 +14,7 @@
     <label class="search"><span>⌕</span><input id="searchInput" type="search" placeholder="Məhsul, mağaza və ya paylaşım axtar"></label>
     <nav class="top-actions">
       <button class="icon-btn messages-bell" id="messagesBell" aria-label="Mesajlar">✉<span class="unread-count" id="unreadTopCount" hidden>0</span></button>
+      <button class="icon-btn notification-bell" id="notificationsBell" aria-label="Bildirişlər">♧<span class="notification-count" id="notificationCount" hidden>0</span></button>
       <button class="login-btn" id="registerButton">Qeydiyyat</button>
       <button class="login-btn" id="loginButton">Daxil ol</button>
     </nav>
@@ -25,6 +26,7 @@
       <button class="side-link" data-view="market">▦ <span>Mağazalar</span></button>
       <button class="side-link" data-view="saved">♡ <span>Yadda saxlanılanlar</span></button>
       <button class="side-link" data-view="messages">✉ <span>Mesajlar</span><span class="unread-count side-unread" id="unreadCount" hidden>0</span></button>
+      <button class="side-link" data-view="notifications">♧ <span>Bildirişlər</span><span class="notification-side-count" id="notificationSideCount" hidden>0</span></button>
       <button class="side-link" data-view="cart">🛒 <span>Səbət</span><span class="unread-count side-unread" id="cartCount" hidden>0</span></button>
       <button class="side-link" data-view="orders">▤ <span>Sifarişlər</span></button>
       <div class="side-divider"></div>
@@ -84,6 +86,6 @@
     </aside>
   </main>
   <nav class="bottom-nav" aria-label="Əsas naviqasiya"><button class="bottom-nav-item active" data-view="feed" aria-label="Ana səhifə"><span class="bottom-nav-icon">⌂</span><small>Ana səhifə</small></button><button class="bottom-nav-item" data-view="discover" aria-label="Kəşf et"><span class="bottom-nav-icon">⌕</span><small>Kəşf et</small></button><button class="bottom-nav-item bottom-create" id="mobileShareButton" aria-label="Paylaşım yarat"><span class="bottom-nav-icon">＋</span><small>Paylaş</small></button><button class="bottom-nav-item" data-view="messages" aria-label="Mesajlar"><span class="bottom-nav-icon">✉</span><small>Mesajlar</small><span class="bottom-nav-badge" id="bottomUnreadCount" hidden>0</span></button><button class="bottom-nav-item" data-view="profile" aria-label="Profil"><span class="bottom-nav-icon">♙</span><small>Profil</small></button></nav><div class="toast" id="toast" role="status"></div>
-  <script type="module" src="app.js?v=20261203-personal1"></script>
+  <script type="module" src="app.js?v=20261203-notifications1"></script>
 </body>
 </html>
