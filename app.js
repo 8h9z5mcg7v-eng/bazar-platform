@@ -926,7 +926,7 @@ async function showPublicProfile(profileId) {
       supabase.from("comments").select("id",{count:"exact",head:true}).eq("post_id",post.id),
       session?.user?supabase.from("likes").select("post_id").eq("post_id",post.id).eq("user_id",session.user.id).maybeSingle():Promise.resolve({data:null})
     ]);
-    const media=post.media_url?(/\\.(mp4|webm)(\\?|$)/i.test(post.media_url)?'<video class="post-media" src="'+escapeAttr(post.media_url)+'" controls playsinline></video>':'<img class="post-media" src="'+escapeAttr(post.media_url)+'" alt="Paylaşım şəkli" loading="lazy">'):"";
+    const media=post.media_url?(/\.(mp4|webm)(\?|$)/i.test(post.media_url)?'<video class="post-media" src="'+escapeAttr(post.media_url)+'" controls playsinline></video>':'<img class="post-media" src="'+escapeAttr(post.media_url)+'" alt="Paylaşım şəkli" loading="lazy">'):"";
     return '<article class="post-card live-post" data-post-id="'+post.id+'"><small>'+new Date(post.created_at).toLocaleString("az-AZ")+'</small>'+(post.caption?'<p class="post-copy">'+escapeHtml(post.caption)+'</p>':"")+media+'<div class="post-actions"><button class="like-btn '+(likedResult.data?"liked":"")+'" data-like><span>'+(likedResult.data?"♥":"♡")+'</span> <span>'+(likeCount||0)+' bəyənmə</span></button><button data-comments>♧ <span>'+(commentCount||0)+' şərh</span></button></div><div class="comment-area" hidden><div class="comment-list" id="comments-'+post.id+'"></div><form class="comment-form" data-comment-form><input name="comment" maxlength="1000" placeholder="Şərh yaz..." required><button type="submit">Göndər</button></form></div></article>';
   }));
   content.innerHTML=`<div class="profile-page">
