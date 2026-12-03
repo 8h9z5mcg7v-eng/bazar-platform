@@ -954,8 +954,21 @@ document.querySelectorAll(".save-btn").forEach(button => button.addEventListener
   if (!data.session) openAuth("login");
   else notify("Yadda saxlanılanlar bölməsi növbəti mərhələdə aktivləşdiriləcək.");
 }));
-document.getElementById("searchInput").addEventListener("keydown", event => {
-  if (event.key === "Enter" && event.target.value.trim()) notify("Axtarış sistemi növbəti mərhələdə qoşulacaq.");
+document.getElementById("searchInput").addEventListener("keydown", async event => {
+  if (event.key !== "Enter") return;
+  const term = event.target.value.trim();
+  if (!term) return;
+  try {
+    await showMarket();
+    const marketSearch = document.getElementById("marketSearch");
+    if (marketSearch) {
+      marketSearch.value = term;
+      marketSearch.dispatchEvent(new Event("input", { bubbles: true }));
+      document.querySelector(".content").scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+  } catch (error) {
+    notify("Axtarış alınmadı: " + error.message);
+  }
 });
 supabasePromise.then(supabase => {
   renderSocialFeed();
