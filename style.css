@@ -39,3 +39,23 @@
 .side-unread{margin-left:auto}
 .conversation-row.has-unread .conversation-meta strong{font-weight:850;color:#1d2733}
 .conversation-unread{display:inline-flex;align-items:center;justify-content:center;min-width:19px;height:19px;border-radius:20px;background:#e85e48;color:white;font-size:10px;font-weight:800;padding:0 5px}
+
+.market-page{max-width:900px;margin:4px auto}
+.market-search{display:flex;align-items:center;gap:10px;height:46px;padding:0 14px;background:#fff;border:1px solid #e7ebef;border-radius:11px;margin:16px 0}
+.market-search span{font-size:21px;color:#98a2af}
+.market-search input{flex:1;min-width:0;border:0;outline:0;font:inherit;font-size:13px}
+.market-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.market-product{min-width:0;overflow:hidden;background:#fff;border:1px solid #edf0f3;border-radius:14px}
+.market-product[hidden]{display:none}
+.market-product-image,.market-product-placeholder{display:block;width:100%;height:190px;object-fit:cover;background:#f3f5f7}
+.market-product-placeholder{display:grid;place-items:center;color:#26364a;font-size:25px;font-weight:900;letter-spacing:-1px;background:linear-gradient(135deg,#f9e8df,#e9edf3)}
+.market-product-placeholder span{color:#f16b3a}
+.market-product-info{padding:13px}
+.market-category{font-size:10px;color:#e87549;font-weight:800;text-transform:uppercase;letter-spacing:.5px}
+.market-product-info h3{font-size:14px;line-height:1.35;margin:5px 0 8px;overflow-wrap:anywhere}
+.market-price{display:block;color:#1c2938;font-size:16px}
+.market-shop{font-size:11px;color:#e87549;margin:7px 0}
+.market-description{font-size:11px;line-height:1.5;color:#7d8794;margin:7px 0}
+.market-contact{width:100%;border:0;border-radius:9px;background:#fff0e9;color:#dc683e;padding:10px;margin-top:8px;font-size:11px;font-weight:800}
+.market-empty{grid-column:1/-1}
+@media(max-width:520px){.market-page{margin:0}.market-grid{gap:9px}.market-product-image,.market-product-placeholder{height:145px}.market-product-info{padding:10px}.market-product-info h3{font-size:12px}.market-price{font-size:14px}}
