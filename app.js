@@ -694,6 +694,9 @@ async function showMarket() {
     grid.querySelectorAll(".market-product").forEach(card => {
       card.hidden = !card.dataset.search.includes(term);
     });
+    shopsGrid.querySelectorAll(".market-shop-card").forEach(card => {
+      card.hidden = !card.dataset.search.includes(term);
+    });
   });
   grid.querySelectorAll("[data-cart-product]").forEach(button => button.addEventListener("click", async () => { button.disabled = true; await addToCart(button.dataset.cartProduct); button.disabled = false; }));
   grid.querySelectorAll("[data-order-product]").forEach(button => button.addEventListener("click", () => placeProductOrder(button.dataset.orderProduct)));
