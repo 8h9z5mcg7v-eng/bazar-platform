@@ -168,19 +168,19 @@ async function showNotifications(){
   const {error}=await supabase.from("notifications").update({read_at:new Date().toISOString()}).eq("recipient_id",session.user.id).is("read_at",null);
   b.disabled=false;if(error)notify("Bildirişlər yenilənmədi: "+error.message);else{await refreshNotificationCount(session);await showNotifications();}
  });
- const {data:rows,error}=await supabase.from("notifications").select("id,actor_id,type,post_id,shop_id,order_id,order_status,conversation_id,created_at,read_at").eq("recipient_id",session.user.id).order("created_at",{ascending:false}).limit(60);
+ const {data:rows,error}=await supabase.from("notifications").select("id,actor_id,type,post_id,comment_id,shop_id,order_id,order_status,conversation_id,created_at,read_at").eq("recipient_id",session.user.id).order("created_at",{ascending:false}).limit(60);
  const list=document.getElementById("notificationsList");
  if(error){list.innerHTML='<div class="empty-card"><p>Bildirişlər yüklənmədi: '+escapeHtml(error.message)+'</p></div>';return;}
  if(!rows?.length){list.innerHTML='<div class="empty-card"><div class="empty-icon">♧</div><h3>Hələ bildiriş yoxdur</h3><p>Yeni mesaj, sifariş, bəyənmə, şərh və izləyici bildirişləri burada görünəcək.</p></div>';return;}
  const ids=[...new Set(rows.map(x=>x.actor_id).filter(Boolean))];let actors={};
  if(ids.length){const {data}=await supabase.from("profiles").select("id,full_name,username").in("id",ids);actors=Object.fromEntries((data||[]).map(x=>[x.id,x]));}
- const labels={like:"paylaşımını bəyəndi.",comment:"paylaşımına şərh yazdı.",follow:"səni izləməyə başladı.",shop_follow:"mağazanı izləməyə başladı.",message:"sənə yeni mesaj göndərdi.",order:"mağazana yeni sifariş verdi."};
+ const labels={like:"paylaşımını bəyəndi.",comment:"paylaşımına şərh yazdı.",comment_reply:"şərhinə cavab yazdı.",follow:"səni izləməyə başladı.",shop_follow:"mağazanı izləməyə başladı.",message:"sənə yeni mesaj göndərdi.",order:"mağazana yeni sifariş verdi."};
  list.innerHTML='<div class="notification-list">'+rows.map(row=>{
   const actor=actors[row.actor_id]||{};const name=actor.full_name||actor.username||"BAZAR istifadəçisi";
-  const icon={like:"♥",comment:"♧",follow:"＋",shop_follow:"▦",message:"✉",order:"🛍",order_status:"📦"}[row.type]||"✦";
+  const icon={like:"♥",comment:"♧",comment_reply:"↳",follow:"＋",shop_follow:"▦",message:"✉",order:"🛍",order_status:"📦"}[row.type]||"✦";
   const statusNames={pending:"Yeni",confirmed:"Təsdiqləndi",shipped:"Göndərildi",completed:"Tamamlandı",cancelled:"Ləğv edildi"};
   const message=row.type==="order_status"?"Sifarişinin statusu dəyişdi: "+(statusNames[row.order_status]||row.order_status):labels[row.type]||"səninlə əlaqə qurdu.";
-  return '<article class="notification-card '+(row.read_at?"":"unread")+'" data-notification="'+row.id+'"><span class="notification-icon">'+icon+'</span><div class="notification-copy"><p>'+(row.type==="order_status"?"<strong>BAZAR sifarişi</strong> ": "<strong>"+escapeHtml(name)+"</strong> ")+escapeHtml(message)+'</p><small>'+new Date(row.created_at).toLocaleString("az-AZ")+'</small></div>'+(row.read_at?'<span class="notification-read">Oxunub</span>':'<button class="notification-mark" data-mark-notification="'+row.id+'">Oxundu</button>')+((row.order_id && (row.type==="order" || row.type==="order_status"))?'<button class="notification-open-order" data-open-order="'+escapeAttr(row.order_id)+'" data-notification-id="'+row.id+'">Sifarişə bax</button>':"")+((row.type==="message" && row.conversation_id)?'<button class="notification-open-order" data-open-message="'+escapeAttr(row.conversation_id)+'" data-notification-id="'+row.id+'">Mesaja bax</button>':"")+((row.post_id && (row.type==="like" || row.type==="comment"))?'<button class="notification-open-order" data-open-post="'+escapeAttr(row.post_id)+'" data-notification-id="'+row.id+'" data-post-notification-type="'+row.type+'">Paylaşıma bax</button>':"")+(((row.type==="follow" || row.type==="shop_follow") && row.actor_id)?'<button class="notification-open-order" data-open-person="'+escapeAttr(row.actor_id)+'" data-notification-id="'+row.id+'">Profilə bax</button>':"")+'</article>';
+  return '<article class="notification-card '+(row.read_at?"":"unread")+'" data-notification="'+row.id+'"><span class="notification-icon">'+icon+'</span><div class="notification-copy"><p>'+(row.type==="order_status"?"<strong>BAZAR sifarişi</strong> ": "<strong>"+escapeHtml(name)+"</strong> ")+escapeHtml(message)+'</p><small>'+new Date(row.created_at).toLocaleString("az-AZ")+'</small></div>'+(row.read_at?'<span class="notification-read">Oxunub</span>':'<button class="notification-mark" data-mark-notification="'+row.id+'">Oxundu</button>')+((row.order_id && (row.type==="order" || row.type==="order_status"))?'<button class="notification-open-order" data-open-order="'+escapeAttr(row.order_id)+'" data-notification-id="'+row.id+'">Sifarişə bax</button>':"")+((row.type==="message" && row.conversation_id)?'<button class="notification-open-order" data-open-message="'+escapeAttr(row.conversation_id)+'" data-notification-id="'+row.id+'">Mesaja bax</button>':"")+((row.post_id && (row.type==="like" || row.type==="comment" || row.type==="comment_reply"))?'<button class="notification-open-order" data-open-post="'+escapeAttr(row.post_id)+'" data-notification-id="'+row.id+'" data-post-notification-type="'+row.type+'">Paylaşıma bax</button>':"")+(((row.type==="follow" || row.type==="shop_follow") && row.actor_id)?'<button class="notification-open-order" data-open-person="'+escapeAttr(row.actor_id)+'" data-notification-id="'+row.id+'">Profilə bax</button>':"")+'</article>';
  }).join("")+'</div>';
  list.querySelectorAll("[data-open-person]").forEach(button=>button.addEventListener("click",async()=>{
   button.disabled=true;
@@ -200,7 +200,7 @@ async function showNotifications(){
    if(error){button.disabled=false;notify("Bildiriş oxunmadı: "+error.message);return;}
    await refreshNotificationCount(session);
   }
-  const target="?paylasim="+encodeURIComponent(button.dataset.openPost)+(button.dataset.postNotificationType==="comment"?"&serh=1":"");
+  const target="?paylasim="+encodeURIComponent(button.dataset.openPost)+(button.dataset.postNotificationType!=="like"?"&serh=1":"");
   window.location.href=window.location.pathname+target;
  }));
  list.querySelectorAll("[data-open-message]").forEach(button=>button.addEventListener("click",async()=>{
