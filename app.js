@@ -1,5 +1,9 @@
 const SUPABASE_URL = "https://xsgatqjzbowhrfkocrov.supabase.co";
 const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_YfwLPBbs3ehzuA9stBlTEQ_fQfwywgc";
+
+// Supabase password-reset links return with a one-time code in the URL.
+const openedFromRecoveryLink = new URLSearchParams(window.location.search).has("code") ||
+  new URLSearchParams(window.location.hash.replace(/^#/, "")).get("type") === "recovery";
 const supabasePromise = import("https://esm.sh/@supabase/supabase-js@2.102.0")
   .then(({ createClient }) => createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY));
 
@@ -222,4 +226,6 @@ supabasePromise.then(supabase => {
 }).then(({ data, error }) => {
   if (error) notify("Hesab statusunu yoxlamaq mümkün olmadı.");
   refreshAuthUI(data?.session || null);
+  // The recovery event can fire during SDK initialization, before the listener above is attached.
+  if (openedFromRecoveryLink && data?.session) openAuth("recovery");
 }).catch(() => notify("Hesab xidməti hazırda yüklənmədi. Səhifəni yenilə."));
