@@ -453,16 +453,50 @@ async function renderSocialFeed(mode = socialFeedMode) {
   }));
 }
 async function loadPostComments(postId) {
-  const supabase = await supabasePromise;
-  const target = document.getElementById("comments-"+postId);
-  if (!target) return;
-  const { data: comments, error } = await supabase.from("comments").select("id,user_id,body,created_at").eq("post_id",postId).order("created_at",{ascending:true}).limit(50);
-  if (error) { target.textContent = "Şərhləri yükləmək olmadı."; return; }
-  if (!comments?.length) { target.innerHTML = '<p class="muted">Hələ şərh yoxdur. İlk şərhi sən yaz.</p>'; return; }
-  const ids = [...new Set(comments.map(c=>c.user_id))];
-  const { data: people } = await supabase.from("profiles").select("id,full_name").in("id",ids);
-  const names = Object.fromEntries((people||[]).map(p=>[p.id,p.full_name||"İstifadəçi"]));
-  target.innerHTML = comments.map(c=>`<div class="comment-item"><strong>${escapeHtml(names[c.user_id]||"İstifadəçi")}</strong><span>${escapeHtml(c.body)}</span></div>`).join("");
+  const supabase=await supabasePromise;
+  const target=document.getElementById("comments-"+postId);
+  if(!target)return;
+  const [{data:comments,error},{data:{session}}]=await Promise.all([
+    supabase.from("comments").select("id,user_id,body,created_at,parent_comment_id").eq("post_id",postId).order("created_at",{ascending:true}).limit(100),
+    supabase.auth.getSession()
+  ]);
+  if(error){target.textContent="Şərhləri yükləmək olmadı: "+error.message;return;}
+  if(!comments?.length){target.innerHTML='<p class="muted">Hələ şərh yoxdur. İlk şərhi sən yaz.</p>';return;}
+  const ids=[...new Set(comments.map(c=>c.user_id))];
+  const {data:people}=await supabase.from("profiles").select("id,full_name").in("id",ids);
+  const names=Object.fromEntries((people||[]).map(p=>[p.id,p.full_name||"İstifadəçi"]));
+  const replies=new Map();
+  comments.filter(c=>c.parent_comment_id).forEach(c=>{
+    if(!replies.has(c.parent_comment_id))replies.set(c.parent_comment_id,[]);
+    replies.get(c.parent_comment_id).push(c);
+  });
+  const renderComment=c=>{
+    const own=session?.user?.id===c.user_id;
+    return '<div class="comment-item" data-comment-id="'+c.id+'"><div class="comment-content"><strong>'+escapeHtml(names[c.user_id]||"İstifadəçi")+'</strong><span>'+escapeHtml(c.body)+'</span></div>'+(own?'<button type="button" class="comment-delete-btn" data-delete-comment="'+c.id+'">Sil</button>':'')+'</div>';
+  };
+  target.innerHTML=comments.filter(c=>!c.parent_comment_id).map(c=>
+    '<div class="comment-thread">'+renderComment(c)+(session?.user?'<button type="button" class="comment-reply-btn" data-reply-id="'+c.id+'">Cavabla</button><form class="comment-reply-form" data-reply-form="'+c.id+'" hidden><input name="reply" maxlength="1000" placeholder="Cavabını yaz..." required><button type="submit">Göndər</button></form>':'')+'<div class="comment-replies">'+(replies.get(c.id)||[]).map(renderComment).join("")+'</div></div>'
+  ).join("");
+  target.querySelectorAll("[data-reply-id]").forEach(button=>button.addEventListener("click",()=>{
+    const form=target.querySelector('[data-reply-form="'+button.dataset.replyId+'"]');
+    if(form){form.hidden=!form.hidden;if(!form.hidden)form.elements.reply.focus();}
+  }));
+  target.querySelectorAll("[data-reply-form]").forEach(form=>form.addEventListener("submit",async event=>{
+    event.preventDefault();
+    const {data:{session:activeSession}}=await supabase.auth.getSession();
+    if(!activeSession){openAuth("login");return;}
+    const input=form.elements.reply;const body=input.value.trim();if(!body)return;
+    const button=form.querySelector("button");button.disabled=true;
+    const {error:insertError}=await supabase.from("comments").insert({post_id:postId,user_id:activeSession.user.id,body,parent_comment_id:form.dataset.replyForm});
+    button.disabled=false;
+    if(insertError)notify("Cavab göndərilmədi: "+insertError.message);else await loadPostComments(postId);
+  }));
+  target.querySelectorAll("[data-delete-comment]").forEach(button=>button.addEventListener("click",async()=>{
+    if(!confirm("Bu şərhi silmək istəyirsən?"))return;
+    button.disabled=true;
+    const {error:deleteError}=await supabase.from("comments").delete().eq("id",button.dataset.deleteComment).eq("user_id",session.user.id);
+    if(deleteError){button.disabled=false;notify("Şərh silinmədi: "+deleteError.message);}else await loadPostComments(postId);
+  }));
 }
 async function showCreatePost() {
   const supabase = await supabasePromise;
