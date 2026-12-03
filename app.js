@@ -149,6 +149,40 @@ async function refreshUnreadCount(sessionOverride) {
   if (bell) bell.setAttribute("aria-label", unread ? unread + " oxunmamış mesaj" : "Mesajlar");
 }
 
+let messageRealtimeChannel = null;
+let messageRealtimeUserId = null;
+let activeConversationId = null;
+
+async function setupMessageRealtime(session) {
+  const supabase = await supabasePromise;
+  const userId = session?.user?.id || null;
+  if (messageRealtimeUserId === userId && messageRealtimeChannel) return;
+  if (messageRealtimeChannel) {
+    await supabase.removeChannel(messageRealtimeChannel);
+    messageRealtimeChannel = null;
+  }
+  messageRealtimeUserId = userId;
+  if (!userId) return;
+  messageRealtimeChannel = supabase
+    .channel("bazar-messages-" + userId)
+    .on("postgres_changes", {
+      event: "INSERT",
+      schema: "public",
+      table: "messages"
+    }, async payload => {
+      if (payload.new?.sender_id === userId) return;
+      await refreshUnreadCount(session);
+      if (document.querySelector(".messages-page")) {
+        if (activeConversationId && activeConversationId === payload.new?.conversation_id) {
+          await showConversation(activeConversationId);
+        } else if (!activeConversationId) {
+          await showMessages();
+        }
+      }
+    })
+    .subscribe();
+}
+
 let notificationRealtimeChannel = null;
 let notificationRealtimeUserId = null;
 
@@ -1109,6 +1143,7 @@ async function openDirectMessage(otherUserId) {
   await showConversation(conversation.id);
 }
 async function showMessages() {
+  activeConversationId = null;
   const supabase = await supabasePromise;
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) { openAuth("login"); return; }
@@ -1142,6 +1177,7 @@ async function showMessages() {
   list.querySelectorAll("[data-conversation-id]").forEach(btn=>btn.addEventListener("click",()=>showConversation(btn.dataset.conversationId)));
 }
 async function showConversation(conversationId) {
+  activeConversationId = conversationId;
   const supabase = await supabasePromise;
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) { openAuth("login"); return; }
@@ -1348,6 +1384,7 @@ document.getElementById("searchInput").addEventListener("keydown", async event =
 supabasePromise.then(supabase => {
   renderSocialFeed();
   supabase.auth.onAuthStateChange((event, session) => {
+    setupMessageRealtime(session);
     setupNotificationRealtime(session);
     refreshAuthUI(session);
     updateCartBadge();
@@ -1356,6 +1393,7 @@ supabasePromise.then(supabase => {
   return supabase.auth.getSession();
 }).then(({ data, error }) => {
   if (error) notify("Hesab statusunu yoxlamaq mümkün olmadı.");
+  setupMessageRealtime(data?.session || null);
   setupNotificationRealtime(data?.session || null);
   refreshAuthUI(data?.session || null);
   updateCartBadge();
