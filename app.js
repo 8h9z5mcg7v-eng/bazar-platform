@@ -7,6 +7,21 @@ const openedFromRecoveryLink = new URLSearchParams(window.location.search).has("
 const supabasePromise = import("https://esm.sh/@supabase/supabase-js@2.102.0")
   .then(({ createClient }) => createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY));
 
+async function uploadBazarMedia(supabase, userId, file, folder) {
+  if (!file) return null;
+  const allowed = ["image/jpeg", "image/png", "image/webp", "image/gif"];
+  if (!allowed.includes(file.type)) throw new Error("Yalnız JPG, PNG, WEBP və GIF şəkilləri qəbul edilir.");
+  if (file.size > 10 * 1024 * 1024) throw new Error("Şəkil 10 MB-dan böyük olmamalıdır.");
+  const ext = ({ "image/jpeg":"jpg", "image/png":"png", "image/webp":"webp", "image/gif":"gif" })[file.type];
+  const path = userId + "/" + folder + "/" + Date.now() + "-" + Math.random().toString(36).slice(2, 10) + "." + ext;
+  const { error } = await supabase.storage.from("bazar-media").upload(path, file, {
+    cacheControl: "3600", upsert: false, contentType: file.type
+  });
+  if (error) throw error;
+  return supabase.storage.from("bazar-media").getPublicUrl(path).data.publicUrl;
+}
+
+
 const toast = document.getElementById("toast");
 let toastTimer;
 function notify(message) {
@@ -293,17 +308,21 @@ async function showCreatePost() {
   const content = document.querySelector(".content");
   content.innerHTML = `<div class="create-post-page"><div class="section-heading"><div><h2>Paylaşım yarat</h2><p class="muted">BAZAR icması ilə yeniliklərini bölüş</p></div><button class="text-btn" id="postBack">← Lentə qayıt</button></div>
     <form id="createPostForm" class="seller-card seller-form"><label>Paylaşım mətni<textarea id="postCaption" rows="5" maxlength="2000" placeholder="Nə paylaşmaq istəyirsən?"></textarea></label>
-    <label>Şəkil və ya video linki<input id="postMedia" type="url" placeholder="https://..."></label>
-    <p class="muted">Hazırda şəkil/video üçün internetdə yerləşən birbaşa link istifadə olunur. Fayl yükləmə növbəti mərhələdə əlavə ediləcək.</p>
+    <label>Şəkil seç<input id="postMediaFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></label>
+    <label>Şəkil linki (istəyə görə)<input id="postMedia" type="url" placeholder="https://..."></label>
+    <p class="muted">Telefon qalereyasından JPG, PNG, WEBP və ya GIF seç. Maksimum 10 MB.</p>
     <button class="primary-btn" id="publishPost" type="submit">Paylaş</button><p id="postMessage" class="profile-message" role="status"></p></form></div>`;
   document.getElementById("postBack").addEventListener("click",()=>location.reload());
   document.getElementById("createPostForm").addEventListener("submit",async event=>{
     event.preventDefault();
     const caption=document.getElementById("postCaption").value.trim();
-    const media_url=document.getElementById("postMedia").value.trim();
+    let media_url=document.getElementById("postMedia").value.trim();
+    const mediaFile=document.getElementById("postMediaFile").files[0];
     const message=document.getElementById("postMessage");
-    if(!caption&&!media_url){message.textContent="Mətn və ya şəkil/video linki əlavə et.";return;}
+    if(!caption&&!media_url&&!mediaFile){message.textContent="Mətn və ya şəkil əlavə et.";return;}
     const button=document.getElementById("publishPost");button.disabled=true;button.textContent="Paylaşılır...";
+    try { if(mediaFile) media_url=await uploadBazarMedia(supabase,session.user.id,mediaFile,"posts"); }
+    catch(uploadError){button.disabled=false;button.textContent="Paylaş";message.textContent="Şəkil yüklənmədi: "+uploadError.message;return;}
     const {error}=await supabase.from("posts").insert({author_id:session.user.id,caption:caption||null,media_url:media_url||null});
     button.disabled=false;button.textContent="Paylaş";
     if(error) message.textContent="Paylaşım alınmadı: "+error.message;
@@ -367,7 +386,7 @@ async function showSellerCabinet() {
         <label>Məhsulun adı<input id="productName" maxlength="120" required placeholder="Məs: Qadın çantası"></label>
         <label>Kateqoriya<input id="productCategory" maxlength="60" placeholder="Məs: Moda"></label>
         <label>Qiymət (AZN)<input id="productPrice" type="number" min="0.01" step="0.01" required placeholder="25.00"></label>
-        <label>Məhsul şəkilinin linki<input id="productImage" type="url" placeholder="https://..."></label>
+        <label>Məhsul şəkli<input id="productImageFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></label><label>Şəkil linki (istəyə görə)<input id="productImage" type="url" placeholder="https://..."></label><p class="muted">Telefon qalereyasından şəkil seçə bilərsən. Maksimum 10 MB.</p>
         <label>Təsvir<textarea id="productDescription" rows="3" maxlength="1000" placeholder="Məhsul haqqında məlumat"></textarea></label>
         <button class="primary-btn" id="addProduct" type="submit">Məhsulu yoxlamaya göndər</button><p id="productMessage" class="profile-message" role="status"></p>
       </form></section>
@@ -381,13 +400,22 @@ async function showSellerCabinet() {
     const message = document.getElementById("productMessage");
     const name = document.getElementById("productName").value.trim();
     const price = Number(document.getElementById("productPrice").value);
-    const image_url = document.getElementById("productImage").value.trim();
+    let image_url = document.getElementById("productImage").value.trim();
+    const imageFile = document.getElementById("productImageFile").files[0];
     if (!name || !Number.isFinite(price) || price <= 0) { message.textContent = "Məhsul adı və düzgün qiymət daxil et."; return; }
     button.disabled = true; button.textContent = "Göndərilir...";
-    const { error: insertError } = await supabase.from("products").insert({
+    let insertError = null;
+    try {
+      if (imageFile) image_url = await uploadBazarMedia(supabase, user.id, imageFile, "products");
+    } catch (uploadError) {
+      button.disabled = false; button.textContent = "Məhsulu yoxlamaya göndər";
+      message.textContent = "Şəkil yüklənmədi: " + uploadError.message; return;
+    }
+    const { error: productInsertError } = await supabase.from("products").insert({
       shop_id: shop.id, name, price, category: document.getElementById("productCategory").value.trim() || null,
       image_url: image_url || null, description: document.getElementById("productDescription").value.trim() || null, status: "pending"
     });
+    insertError = productInsertError;
     button.disabled = false; button.textContent = "Məhsulu yoxlamaya göndər";
     if (insertError) message.textContent = "Məhsul göndərilmədi: " + insertError.message;
     else showSellerCabinet();
