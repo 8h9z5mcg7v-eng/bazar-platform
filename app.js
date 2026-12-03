@@ -903,7 +903,7 @@ async function showPublicProfile(profileId) {
   const name=profile.full_name||"BAZAR istifadəçisi";
   content.innerHTML=`<div class="profile-page">
     <div class="section-heading"><div><h2>İstifadəçi profili</h2><p class="muted">BAZAR icmasının üzvü</p></div><button class="text-btn" id="publicProfileBack">← Kəşf et</button></div>
-    <section class="profile-card"><div class="profile-cover"></div><div class="profile-avatar">${profile.avatar_url?`<img src="${escapeAttr(profile.avatar_url)}" alt="Şəkil">`:escapeHtml(name.trim().charAt(0).toUpperCase()||"B")}</div>
+    <section class="profile-card"><div class="profile-cover"></div><div class="profile-avatar">${profile.avatar_url?`<img src="${escapeAttr(profile.avatar_url)}" alt="Şəkil" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">`:escapeHtml(name.trim().charAt(0).toUpperCase()||"B")}</div>
     <div class="profile-summary"><h2>${escapeHtml(name)}</h2><p>@${escapeHtml(profile.username||"istifadəçi")}</p><span class="profile-role">${profile.role==="seller"?"Satıcı": "İstifadəçi"}</span><p>${escapeHtml(profile.bio||"")}</p>
     <div class="profile-stats"><span><strong>${posts?.length||0}</strong> paylaşım</span><span><strong>${followerCount||0}</strong> izləyici</span><span><strong>${followingCount||0}</strong> izlədiyi</span></div>
     ${session?.user?`<div class="profile-actions"><button class="follow-btn ${isFollowing?"following":""}" id="publicFollow">${isFollowing?"İzləyirsən":"İzlə"}</button><button class="message-btn" id="publicMessage">Mesaj yaz</button></div>`:'<p class="muted">İzləmək və mesaj yazmaq üçün daxil ol.</p>'}</div></section>
@@ -1100,7 +1100,7 @@ async function showProfile() {
       <div class="section-heading"><div><h2>Profilim</h2><p class="muted">BAZAR hesabını idarə et</p></div><button class="text-btn" id="backToFeed">← Ana səhifə</button></div>
       <section class="profile-card">
         <div class="profile-cover"></div>
-        <div class="profile-avatar">${profile.avatar_url?`<img src="${escapeAttr(profile.avatar_url)}" alt="Profil şəkli">`:(profile.full_name || user.email || "B").trim().charAt(0).toUpperCase()}</div>
+        <div class="profile-avatar">${profile.avatar_url?`<img src="${escapeAttr(profile.avatar_url)}" alt="Profil şəkli" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">`:(profile.full_name || user.email || "B").trim().charAt(0).toUpperCase()}</div>
         <div class="profile-summary"><h2>${escapeHtml(profile.full_name || "Adını əlavə et")}</h2><p>@${escapeHtml(profile.username || "istifadəçi")}</p><span class="profile-role">${profile.role === "admin" ? "Administrator" : profile.role === "seller" ? "Satıcı" : "İstifadəçi"}</span></div>
         <label class="outline-btn avatar-upload-label" for="profileAvatarInput">📷 Profil şəklini dəyiş<input id="profileAvatarInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden></label><button type="button" class="outline-btn" id="openSavedPosts">★ Yadda saxlanılan paylaşımlar</button>
         <form id="profileForm" class="profile-form">
