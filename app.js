@@ -912,6 +912,8 @@ function escapeAttr(value) { return escapeHtml(value); }
 document.querySelectorAll("[data-view]").forEach(item => item.addEventListener("click", event => {
   event.preventDefault();
   const view = item.dataset.view;
+  document.querySelectorAll(".bottom-nav-item[data-view]").forEach(button => button.classList.toggle("active", button.dataset.view === view));
+  if (view === "feed") { window.location.reload(); return; }
   if (view === "profile") { showProfile().catch(error => notify(error.message)); return; }
   if (view === "discover") { showDiscover().catch(error => notify(error.message)); return; }
   if (view === "sell") { showSellerCabinet().catch(error => notify(error.message)); return; }
@@ -924,6 +926,7 @@ document.querySelectorAll("[data-view]").forEach(item => item.addEventListener("
   notify((labels[view] || "Bölmə") + " — növbəti mərhələdə aktivləşdiriləcək.");
 }));
 document.getElementById("messagesBell").addEventListener("click", () => showMessages().catch(error=>notify(error.message)));
+document.getElementById("mobileShareButton").addEventListener("click", () => showCreatePost().catch(error=>notify(error.message)));
 document.getElementById("loginButton").addEventListener("click", async () => {
   const supabase = await supabasePromise;
   const { data } = await supabase.auth.getSession();
