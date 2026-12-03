@@ -86,14 +86,41 @@ async function syncProfile(user) {
 }
 async function refreshAuthUI(session) {
   const button = document.getElementById("loginButton");
-  if (!button) return;
-  if (session?.user) {
-    button.textContent = "Çıxış";
-    button.title = session.user.email || "";
-  } else {
-    button.textContent = "Daxil ol";
-    button.title = "";
+  if (button) {
+    if (session?.user) {
+      button.textContent = "Çıxış";
+      button.title = session.user.email || "";
+    } else {
+      button.textContent = "Daxil ol";
+      button.title = "";
+    }
   }
+  await refreshUnreadCount(session);
+}
+async function refreshUnreadCount(sessionOverride) {
+  const supabase = await supabasePromise;
+  let session = sessionOverride;
+  if (session === undefined) {
+    const result = await supabase.auth.getSession();
+    session = result.data?.session || null;
+  }
+  const badges = [document.getElementById("unreadCount"), document.getElementById("unreadTopCount")].filter(Boolean);
+  const bell = document.getElementById("messagesBell");
+  if (!session?.user) {
+    badges.forEach(badge => { badge.hidden = true; badge.textContent = "0"; });
+    if (bell) bell.setAttribute("aria-label", "Mesajlar");
+    return;
+  }
+  const { count, error } = await supabase.from("messages")
+    .select("id", { count: "exact", head: true })
+    .neq("sender_id", session.user.id).is("read_at", null);
+  if (error) { if (bell) bell.setAttribute("aria-label", "Mesajlar"); return; }
+  const unread = count || 0;
+  badges.forEach(badge => {
+    badge.textContent = unread > 99 ? "99+" : String(unread);
+    badge.hidden = unread === 0;
+  });
+  if (bell) bell.setAttribute("aria-label", unread ? unread + " oxunmamış mesaj" : "Mesajlar");
 }
 async function submitAuth(event) {
   event.preventDefault();
@@ -458,16 +485,21 @@ async function showMessages() {
   const otherIds = conversations.map(c => c.user_one_id === session.user.id ? c.user_two_id : c.user_one_id);
   const [{data: people}, {data: messages}] = await Promise.all([
     supabase.from("profiles").select("id,full_name,username").in("id", otherIds),
-    supabase.from("messages").select("conversation_id,body,created_at").in("conversation_id", conversations.map(c=>c.id)).order("created_at",{ascending:false})
+    supabase.from("messages").select("conversation_id,body,created_at,sender_id,read_at").in("conversation_id", conversations.map(c=>c.id)).order("created_at",{ascending:false})
   ]);
   const peopleMap = Object.fromEntries((people||[]).map(p=>[p.id,p]));
   const latestMap = {};
-  (messages||[]).forEach(m=>{ if(!latestMap[m.conversation_id]) latestMap[m.conversation_id]=m; });
+  const unreadMap = {};
+  (messages||[]).forEach(m=>{
+    if(!latestMap[m.conversation_id]) latestMap[m.conversation_id]=m;
+    if(m.sender_id!==session.user.id && !m.read_at) unreadMap[m.conversation_id]=(unreadMap[m.conversation_id]||0)+1;
+  });
   list.innerHTML = conversations.map(c=>{
     const otherId=c.user_one_id===session.user.id?c.user_two_id:c.user_one_id;
     const person=peopleMap[otherId]||{};
     const latest=latestMap[c.id];
-    return '<button class="conversation-row" data-conversation-id="'+c.id+'"><span class="person-avatar">'+escapeHtml((person.full_name||"B").trim().charAt(0).toUpperCase())+'</span><span class="conversation-meta"><strong>'+escapeHtml(person.full_name||"BAZAR istifadəçisi")+'</strong><small>'+escapeHtml(latest?.body||"Söhbətə başla")+'</small></span><span class="conversation-arrow">›</span></button>';
+    const unread=unreadMap[c.id]||0;
+    return '<button class="conversation-row '+(unread?"has-unread":"")+'" data-conversation-id="'+c.id+'"><span class="person-avatar">'+escapeHtml((person.full_name||"B").trim().charAt(0).toUpperCase())+'</span><span class="conversation-meta"><strong>'+escapeHtml(person.full_name||"BAZAR istifadəçisi")+'</strong><small>'+escapeHtml(latest?.body||"Söhbətə başla")+'</small></span>'+(unread?'<span class="conversation-unread">'+unread+'</span>':'')+'<span class="conversation-arrow">›</span></button>';
   }).join("");
   list.querySelectorAll("[data-conversation-id]").forEach(btn=>btn.addEventListener("click",()=>showConversation(btn.dataset.conversationId)));
 }
@@ -479,10 +511,17 @@ async function showConversation(conversationId) {
     .select("id,user_one_id,user_two_id").eq("id",conversationId).single();
   if (conversationError) { notify("Söhbət tapılmadı: "+conversationError.message); return; }
   const otherId=conversation.user_one_id===session.user.id?conversation.user_two_id:conversation.user_one_id;
-  const [{data: person}, {data: messages, error}] = await Promise.all([
+  const [{data: person}, {data: initialMessages, error}] = await Promise.all([
     supabase.from("profiles").select("full_name,username").eq("id",otherId).maybeSingle(),
-    supabase.from("messages").select("id,sender_id,body,created_at").eq("conversation_id",conversationId).order("created_at",{ascending:true}).limit(200)
+    supabase.from("messages").select("id,sender_id,body,created_at,read_at").eq("conversation_id",conversationId).order("created_at",{ascending:true}).limit(200)
   ]);
+  if (!error) {
+    const { error: readError } = await supabase.from("messages").update({read_at:new Date().toISOString()})
+      .eq("conversation_id",conversationId).neq("sender_id",session.user.id).is("read_at",null);
+    if (readError) notify("Oxunma statusu yenilənmədi: "+readError.message);
+  }
+  const messages = initialMessages || [];
+  await refreshUnreadCount(session);
   const content=document.querySelector(".content");
   const name=person?.full_name||"BAZAR istifadəçisi";
   content.innerHTML='<div class="messages-page"><div class="section-heading"><div><h2>'+escapeHtml(name)+'</h2><p class="muted">Şəxsi mesajlaşma</p></div><button class="text-btn" id="backMessages">← Mesajlar</button></div><div class="chat-box"><div class="chat-history" id="chatHistory"></div><form id="sendMessageForm" class="chat-compose"><textarea name="body" rows="2" maxlength="4000" placeholder="Mesajını yaz..." required></textarea><button class="primary-btn" type="submit">Göndər</button></form></div></div>';
@@ -490,7 +529,7 @@ async function showConversation(conversationId) {
   const history=document.getElementById("chatHistory");
   if(error) history.textContent="Mesajlar yüklənmədi: "+error.message;
   else if(!messages?.length) history.innerHTML='<p class="muted chat-empty">Söhbət başladı. İlk mesajı sən göndər.</p>';
-  else history.innerHTML=messages.map(m=>'<div class="chat-bubble '+(m.sender_id===session.user.id?"mine":"")+'"><p>'+escapeHtml(m.body)+'</p><small>'+new Date(m.created_at).toLocaleString("az-AZ")+'</small></div>').join("");
+  else history.innerHTML=messages.map(m=>'<div class="chat-bubble '+(m.sender_id===session.user.id?"mine":"")+'"><p>'+escapeHtml(m.body)+'</p><small>'+new Date(m.created_at).toLocaleString("az-AZ")+(m.sender_id===session.user.id?(m.read_at?" · Oxundu":" · Göndərildi"):"")+'</small></div>').join("");
   history.scrollTop=history.scrollHeight;
   document.getElementById("sendMessageForm").addEventListener("submit",async event=>{
     event.preventDefault();
@@ -572,6 +611,7 @@ document.querySelectorAll("[data-view]").forEach(item => item.addEventListener("
   const labels = { feed:"Ana səhifə", discover:"Kəşf et", market:"Mağazalar", saved:"Yadda saxlanılanlar" };
   notify((labels[view] || "Bölmə") + " — növbəti mərhələdə aktivləşdiriləcək.");
 }));
+document.getElementById("messagesBell").addEventListener("click", () => showMessages().catch(error=>notify(error.message)));
 document.getElementById("loginButton").addEventListener("click", async () => {
   const supabase = await supabasePromise;
   const { data } = await supabase.auth.getSession();
