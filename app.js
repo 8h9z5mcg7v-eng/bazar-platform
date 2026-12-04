@@ -1732,11 +1732,15 @@ document.getElementById("loginButton").addEventListener("click", async () => {
   } else openAuth("login");
 });
 document.getElementById("shareButton").addEventListener("click", () => showCreatePost().catch(error=>notify(error.message)));
-document.getElementById("storeButton").addEventListener("click", async () => {
+const openSellerEntry = async () => {
   const supabase = await supabasePromise;
-  const { data } = await supabase.auth.getSession();
+  const { data, error } = await supabase.auth.getSession();
+  if (error) { notify("Hesab məlumatını yoxlamaq olmadı: " + error.message); return; }
   if (!data.session) openAuth("signup");
   else showSellerCabinet().catch(error => notify(error.message));
+};
+document.querySelectorAll("#storeButton, #storeButtonSidebar").forEach(button => {
+  button.addEventListener("click", openSellerEntry);
 });
 document.getElementById("refreshButton").addEventListener("click", () => renderSocialFeed().then(()=>notify("Lent yeniləndi.")));
 
