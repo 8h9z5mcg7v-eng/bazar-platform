@@ -939,6 +939,62 @@ async function showOrders(focusOrderId = null) {
   }));
 }
 
+function openBazarImageGallery(images, startIndex = 0) {
+  const items = (images || []).filter(item => item && /^https?:\/\//i.test(item.src || ""));
+  if (!items.length) return;
+  let current = Math.max(0, Math.min(Number(startIndex) || 0, items.length - 1));
+  document.querySelector(".bazar-image-lightbox")?.remove();
+  const overlay = document.createElement("div");
+  overlay.className = "bazar-image-lightbox";
+  overlay.setAttribute("role", "dialog");
+  overlay.setAttribute("aria-modal", "true");
+  overlay.setAttribute("aria-label", "Məhsul şəkil qalereyası");
+  overlay.innerHTML = '<button type="button" class="bazar-lightbox-close" aria-label="Bağla">×</button><button type="button" class="bazar-lightbox-prev" aria-label="Əvvəlki şəkil">‹</button><figure><img class="bazar-lightbox-image" alt=""><figcaption class="bazar-lightbox-caption"></figcaption></figure><button type="button" class="bazar-lightbox-next" aria-label="Növbəti şəkil">›</button>';
+  document.body.appendChild(overlay);
+  const image = overlay.querySelector(".bazar-lightbox-image");
+  const caption = overlay.querySelector(".bazar-lightbox-caption");
+  const prev = overlay.querySelector(".bazar-lightbox-prev");
+  const next = overlay.querySelector(".bazar-lightbox-next");
+  const render = () => {
+    const item = items[current];
+    image.src = item.src;
+    image.alt = item.alt || "Məhsul şəkli";
+    caption.textContent = (item.alt || "Məhsul") + " · " + (current + 1) + " / " + items.length;
+    prev.hidden = items.length < 2;
+    next.hidden = items.length < 2;
+  };
+  const close = () => {
+    overlay.remove();
+    document.removeEventListener("keydown", onKeyDown);
+  };
+  const onKeyDown = event => {
+    if (event.key === "Escape") close();
+    if (event.key === "ArrowLeft" && items.length > 1) { current = (current - 1 + items.length) % items.length; render(); }
+    if (event.key === "ArrowRight" && items.length > 1) { current = (current + 1) % items.length; render(); }
+  };
+  prev.addEventListener("click", () => { current = (current - 1 + items.length) % items.length; render(); });
+  next.addEventListener("click", () => { current = (current + 1) % items.length; render(); });
+  overlay.querySelector(".bazar-lightbox-close").addEventListener("click", close);
+  overlay.addEventListener("click", event => { if (event.target === overlay) close(); });
+  document.addEventListener("keydown", onKeyDown);
+  render();
+}
+function enableBazarImageGallery(container) {
+  if (!container) return;
+  const images = [...container.querySelectorAll(".market-product-image")].map(img => ({ src: img.currentSrc || img.src, alt: img.alt || "Məhsul" }));
+  container.querySelectorAll(".market-product-image").forEach((img, index) => {
+    img.classList.add("bazar-zoomable-image");
+    img.tabIndex = 0;
+    img.setAttribute("role", "button");
+    img.setAttribute("aria-label", "Şəkli böyüt: " + (img.alt || "Məhsul"));
+    const open = () => openBazarImageGallery(images, index);
+    img.addEventListener("click", open);
+    img.addEventListener("keydown", event => {
+      if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open(); }
+    });
+  });
+}
+
 async function showMarket() {
   const supabase = await supabasePromise;
   const content = document.querySelector(".content");
@@ -1047,6 +1103,7 @@ async function showMarket() {
     applyMarketFilters();
   }));
   document.getElementById("marketSearch").addEventListener("input", applyMarketFilters);
+  enableBazarImageGallery(grid);
   grid.querySelectorAll("[data-save-product]").forEach(button => button.addEventListener("click", async () => {
     if (!productSession) { openAuth("login"); return; }
     const productId = button.dataset.saveProduct;
@@ -1111,6 +1168,7 @@ async function showMarketShop(shopId) {
       return '<article class="market-product">' + image + '<div class="market-product-info">' + (product.category ? '<small class="market-category">' + escapeHtml(product.category) + '</small>' : '') + '<h3>' + escapeHtml(product.name) + '</h3><strong class="market-price">' + Number(product.price).toFixed(2) + ' AZN</strong>' + rating + (product.description ? '<p class="market-description">' + escapeHtml(product.description) + '</p>' : '') + '<button class="outline-btn market-review-product" data-review-product="' + escapeAttr(product.id) + '" data-review-name="' + escapeAttr(product.name) + '">⭐ Rəylər</button><button class="market-cart-add" data-cart-product="' + escapeAttr(product.id) + '">Səbətə əlavə et</button><button class="market-order" data-order-product="' + escapeAttr(product.id) + '">İndi sifariş et</button></div></article>';
     }).join("") + '</div></section>'
   ).join("");
+  enableBazarImageGallery(target);
   target.querySelectorAll("[data-review-product]").forEach(button => button.addEventListener("click", () => showProductReviews(button.dataset.reviewProduct, button.dataset.reviewName).catch(error => notify(error.message))));
   target.querySelectorAll("[data-cart-product]").forEach(button => button.addEventListener("click", async () => { button.disabled = true; await addToCart(button.dataset.cartProduct); button.disabled = false; }));
   target.querySelectorAll("[data-order-product]").forEach(button => button.addEventListener("click", () => placeProductOrder(button.dataset.orderProduct)));
