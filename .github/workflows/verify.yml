@@ -42,11 +42,11 @@ jobs:
           duplicates = sorted({item for item in audit.ids if audit.ids.count(item) > 1})
           if duplicates:
               raise SystemExit("Duplicate HTML IDs: " + ", ".join(duplicates))
-          routed = set(re.findall(r'if\\s*\\(view\\s*===\\s*["\\']([^"\\']+)["\\']\\)', js))
+          routed = set(re.findall(r'if\s*\(view\s*===\s*["\']([^"\']+)["\']\)', js))
           missing = sorted(audit.views - routed)
           if missing:
               raise SystemExit("Unrouted data-view values: " + ", ".join(missing))
-          for asset in re.findall(r'(?:src|href)=["\\']([^"\\']+\\.(?:js|css))(?:\\?[^"\\']*)?["\\']', html):
+          for asset in re.findall(r'(?:src|href)=["\']([^"\']+\.(?:js|css))(?:\?[^"\']*)?["\']', html):
               if not Path(asset).is_file():
                   raise SystemExit("Missing local asset: " + asset)
           print("HTML IDs, navigation routes and local assets: OK")
