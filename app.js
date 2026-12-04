@@ -669,7 +669,7 @@ async function showSellerCabinet() {
       <section class="seller-card"><h3>Yeni məhsul əlavə et</h3>
       <form id="productForm" class="seller-form">
         <label>Məhsulun adı<input id="productName" maxlength="120" required placeholder="Məs: Qadın çantası"></label>
-        <label>Kateqoriya<input id="productCategory" maxlength="60" placeholder="Məs: Moda"></label>
+        <label>Kateqoriya<select id="productCategory"><option value="">Kateqoriya seç</option><option>Geyim və moda</option><option>Elektronika</option><option>Telefon və aksesuar</option><option>Ev və məişət</option><option>Gözəllik və sağlamlıq</option><option>Uşaq və oyuncaq</option><option>İdman və istirahət</option><option>Ərzaq</option><option>Avtomobil</option><option>Kitab və dəftərxana</option><option>Zərgərlik</option><option>Digər</option></select></label>
         <label>Qiymət (AZN)<input id="productPrice" type="number" min="0.01" step="0.01" required placeholder="25.00"></label>
         <label>Məhsul şəkli<input id="productImageFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></label><label>Şəkil linki (istəyə görə)<input id="productImage" type="url" placeholder="https://..."></label><p class="muted">Telefon qalereyasından şəkil seçə bilərsən. Maksimum 10 MB.</p>
         <label>Təsvir<textarea id="productDescription" rows="3" maxlength="1000" placeholder="Məhsul haqqında məlumat"></textarea></label>
@@ -948,7 +948,7 @@ async function showMarket() {
       <label class="market-search"><span>⌕</span><input id="marketSearch" type="search" placeholder="Məhsul, kateqoriya və ya mağaza axtar"></label>
       <section class="market-shops-section"><div class="section-heading"><div><h3>Təsdiqlənmiş mağazalar</h3><p class="muted">BAZAR-da satışa hazır mağazalar</p></div></div><div id="marketShops" class="market-shops-grid"><div class="empty-card"><p>Mağazalar yüklənir...</p></div></div></section>
       <div class="section-heading"><div><h3>Məhsullar</h3><p class="muted">Mağazalardan seçilmiş məhsullar</p></div></div>
-      <div id="marketProducts" class="market-grid"><div class="empty-card"><p>Məhsullar yüklənir...</p></div></div>
+      <div id="marketCategoryFilters" class="market-category-filters" aria-label="Məhsul kateqoriyaları"></div><div id="marketProducts" class="market-grid"><div class="empty-card"><p>Məhsullar yüklənir...</p></div></div>
     </div>`;
   document.getElementById("marketBack").addEventListener("click", () => location.reload());
   const grid = document.getElementById("marketProducts");
@@ -1016,7 +1016,7 @@ async function showMarket() {
       ? '<img class="market-product-image" src="' + escapeAttr(imageUrl) + '" alt="' + escapeAttr(product.name) + '" loading="lazy">'
       : '<div class="market-product-placeholder">BAZAR<span>.</span></div>';
     const searchable = (product.name + " " + (product.category || "") + " " + (shop.name || "")).toLowerCase();
-    return '<article class="market-product" data-search="' + escapeAttr(searchable) + '">' +
+    return '<article class="market-product" data-category="' + escapeAttr((product.category || "").trim()) + '" data-search="' + escapeAttr(searchable) + '">' +
       image +
       '<div class="market-product-info">' +
       (product.category ? '<small class="market-category">' + escapeHtml(product.category) + '</small>' : '') +
@@ -1028,15 +1028,25 @@ async function showMarket() {
       '<button class="outline-btn market-save-product ' + (savedProductIds.has(product.id) ? 'saved' : '') + '" data-save-product="' + escapeAttr(product.id) + '">' + (savedProductIds.has(product.id) ? '★ Saxlanılıb' : '♡ Saxla') + '</button>' + '<button class="outline-btn market-review-product" data-review-product="' + escapeAttr(product.id) + '" data-review-name="' + escapeAttr(product.name) + '">⭐ Rəylər</button>' + '<button class="market-cart-add" data-cart-product="' + escapeAttr(product.id) + '">Səbətə əlavə et</button>' + '<button class="market-order" data-order-product="' + escapeAttr(product.id) + '">İndi sifariş et</button>' + (shop.owner_id ? '<button class="market-contact" data-shop-owner="' + escapeAttr(shop.owner_id) + '">Satıcıya yaz</button>' : '') +
       '</div></article>';
   }).join("");
-  document.getElementById("marketSearch").addEventListener("input", event => {
-    const term = event.target.value.trim().toLowerCase();
+  const categoryFilters = document.getElementById("marketCategoryFilters");
+  const categories = [...new Set(products.map(product => (product.category || "").trim()).filter(Boolean))].sort((a,b) => a.localeCompare(b, "az"));
+  let selectedMarketCategory = "";
+  categoryFilters.innerHTML = ['Hamısı', ...categories].map(category => '<button type="button" class="market-category-chip' + (category === "Hamısı" ? " active" : "") + '" data-market-category="' + escapeAttr(category === "Hamısı" ? "" : category) + '">' + escapeHtml(category) + '</button>').join("");
+  const applyMarketFilters = () => {
+    const term = document.getElementById("marketSearch").value.trim().toLowerCase();
     grid.querySelectorAll(".market-product").forEach(card => {
-      card.hidden = !card.dataset.search.includes(term);
+      card.hidden = !(card.dataset.search.includes(term) && (!selectedMarketCategory || card.dataset.category === selectedMarketCategory));
     });
     shopsGrid.querySelectorAll(".market-shop-card").forEach(card => {
       card.hidden = !card.dataset.search.includes(term);
     });
-  });
+  };
+  categoryFilters.querySelectorAll("[data-market-category]").forEach(button => button.addEventListener("click", () => {
+    selectedMarketCategory = button.dataset.marketCategory;
+    categoryFilters.querySelectorAll(".market-category-chip").forEach(chip => chip.classList.toggle("active", chip === button));
+    applyMarketFilters();
+  }));
+  document.getElementById("marketSearch").addEventListener("input", applyMarketFilters);
   grid.querySelectorAll("[data-save-product]").forEach(button => button.addEventListener("click", async () => {
     if (!productSession) { openAuth("login"); return; }
     const productId = button.dataset.saveProduct;
