@@ -5,7 +5,13 @@ const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_YfwLPBbs3ehzuA9stBlTEQ_fQfwywgc
 const openedFromRecoveryLink = new URLSearchParams(window.location.search).has("code") ||
   new URLSearchParams(window.location.hash.replace(/^#/, "")).get("type") === "recovery";
 const supabasePromise = import("https://esm.sh/@supabase/supabase-js@2.102.0")
-  .then(({ createClient }) => createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY));
+  .then(({ createClient }) => createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+    auth: {
+      persistSession: true,
+      autoRefreshToken: true,
+      detectSessionInUrl: true
+    }
+  }));
 
 async function uploadBazarMedia(supabase, userId, file, folder) {
   if (!file) return null;
@@ -1768,11 +1774,20 @@ document.getElementById("searchInput").addEventListener("keydown", async event =
 supabasePromise.then(supabase => {
   renderSocialFeed();
   supabase.auth.onAuthStateChange((event, session) => {
-    setupMessageRealtime(session);
-    setupNotificationRealtime(session);
-    refreshAuthUI(session);
-    updateCartBadge();
-    if (event === "PASSWORD_RECOVERY") openAuth("recovery");
+    // Defer Supabase calls until the auth callback has returned to avoid holding
+    // the client's internal auth lock while profile/realtime requests run.
+    setTimeout(() => {
+      setupMessageRealtime(session);
+      setupNotificationRealtime(session);
+      refreshAuthUI(session);
+      updateCartBadge();
+      // Email-confirmation signups may receive their first session only after
+      // the user opens the confirmation link; create the profile at that point.
+      if (event === "SIGNED_IN" && session?.user) {
+        syncProfile(session.user).catch(error => notify("Profil yaradılmadı: " + error.message));
+      }
+      if (event === "PASSWORD_RECOVERY") openAuth("recovery");
+    }, 0);
   });
   return supabase.auth.getSession();
 }).then(({ data, error }) => {
