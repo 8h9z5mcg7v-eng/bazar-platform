@@ -676,7 +676,7 @@ async function showSellerCabinet() {
         <button class="primary-btn" id="addProduct" type="submit">Məhsulu yoxlamaya göndər</button><p id="productMessage" class="profile-message" role="status"></p>
       </form></section>
       <section class="seller-card"><h3>Məhsullarım</h3>${productRows.length ? productRows.map(p => {
-        const urls = [...new Set([...(Array.isArray(p.image_urls) ? p.image_urls : []), p.image_url].filter(url => typeof url === "string" && /^https?:\\/\\//i.test(url)))].slice(0,5);
+        const urls = [...new Set([...(Array.isArray(p.image_urls) ? p.image_urls : []), p.image_url].filter(url => typeof url === "string" && (url.startsWith("https://") || url.startsWith("http://"))))].slice(0,5);
         return `<div class="seller-product seller-product-manage"><div class="seller-product-main">${urls.length ? '<div class="seller-product-thumbs">' + urls.map(url => '<img src="' + escapeAttr(url) + '" alt="Məhsul şəkli">').join("") + '</div>' : '<div class="seller-product-no-image">Şəkil yoxdur</div>'}<div><strong>${escapeHtml(p.name)}</strong><small>${Number(p.price).toFixed(2)} AZN · ${urls.length} şəkil</small></div></div><div class="seller-product-tools"><span class="seller-status ${p.status === "approved" ? "approved" : ""}">${p.status === "approved" ? "Aktiv" : p.status === "rejected" ? "Rədd edilib" : "Yoxlanılır"}</span><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden data-product-image-input="${escapeAttr(p.id)}"><button type="button" class="outline-btn" data-product-image-replace="${escapeAttr(p.id)}">Şəkilləri dəyiş</button>${urls.length ? '<button type="button" class="outline-btn danger-btn" data-product-image-clear="' + escapeAttr(p.id) + '">Şəkilləri sil</button>' : ''}</div></div>`;
       }).join("") : '<p class="muted">Hələ məhsul əlavə etməmisən.</p>'}</section>` : ""}
     </div>`;
@@ -716,7 +716,7 @@ async function showSellerCabinet() {
       try {
         const urls = [];
         for (const file of files) urls.push(await uploadBazarMedia(supabase, user.id, file, "products"));
-        const { error: updateError } = await supabase.from("products").update({ image_url: urls[0] || null, image_urls: urls }).eq("id", productId).eq("shop_id", shop.id);
+        const { error: updateError } = await supabase.rpc("update_bazar_product_images", { p_product_id: productId, p_image_urls: urls });
         if (updateError) throw updateError;
         notify("Məhsul şəkilləri yeniləndi.");
         await showSellerCabinet();
@@ -731,7 +731,7 @@ async function showSellerCabinet() {
     button.addEventListener("click", async () => {
       if (!confirm("Bu məhsulun bütün şəkillərini silmək istəyirsən?")) return;
       button.disabled = true; button.textContent = "Silinir...";
-      const { error: updateError } = await supabase.from("products").update({ image_url: null, image_urls: [] }).eq("id", button.dataset.productImageClear).eq("shop_id", shop.id);
+      const { error: updateError } = await supabase.rpc("update_bazar_product_images", { p_product_id: button.dataset.productImageClear, p_image_urls: [] });
       if (updateError) { notify("Şəkillər silinmədi: " + updateError.message); button.disabled = false; button.textContent = "Şəkilləri sil"; return; }
       notify("Məhsul şəkilləri silindi.");
       await showSellerCabinet();
