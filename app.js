@@ -183,6 +183,19 @@ async function setupMessageRealtime(session) {
         }
       }
     })
+    .on("postgres_changes", {
+      event: "UPDATE",
+      schema: "public",
+      table: "messages"
+    }, payload => {
+      const message = payload.new;
+      if (message?.sender_id !== userId || !message.read_at ||
+          activeConversationId !== message.conversation_id) return;
+      const bubble = [...document.querySelectorAll("[data-message-id]")]
+        .find(element => element.dataset.messageId === message.id);
+      const meta = bubble?.querySelector("small");
+      if (meta) meta.textContent = new Date(message.created_at).toLocaleString("az-AZ") + " · Oxundu";
+    })
     .subscribe();
 }
 
@@ -1206,7 +1219,7 @@ async function showConversation(conversationId) {
   const history=document.getElementById("chatHistory");
   if(error) history.textContent="Mesajlar yüklənmədi: "+error.message;
   else if(!messages?.length) history.innerHTML='<p class="muted chat-empty">Söhbət başladı. İlk mesajı sən göndər.</p>';
-  else history.innerHTML=messages.map(m=>'<div class="chat-bubble '+(m.sender_id===session.user.id?"mine":"")+'"><p>'+escapeHtml(m.body)+'</p><small>'+new Date(m.created_at).toLocaleString("az-AZ")+(m.sender_id===session.user.id?(m.read_at?" · Oxundu":" · Göndərildi"):"")+'</small></div>').join("");
+  else history.innerHTML=messages.map(m=>'<div class="chat-bubble '+(m.sender_id===session.user.id?"mine":"")+'" data-message-id="'+escapeAttr(m.id)+'"><p>'+escapeHtml(m.body)+'</p><small>'+new Date(m.created_at).toLocaleString("az-AZ")+(m.sender_id===session.user.id?(m.read_at?" · Oxundu":" · Göndərildi"):"")+'</small></div>').join("");
   history.scrollTop=history.scrollHeight;
   document.getElementById("sendMessageForm").addEventListener("submit",async event=>{
     event.preventDefault();
