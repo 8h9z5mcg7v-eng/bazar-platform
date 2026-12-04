@@ -150,3 +150,18 @@
 .market-category-chip{flex:0 0 auto;border:1px solid #e1e6eb;background:#fff;color:#526071;border-radius:999px;padding:9px 14px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
 .market-category-chip.active{background:#202a38;border-color:#202a38;color:#fff}
 .seller-form select{width:100%;border:1px solid #e1e6eb;border-radius:10px;padding:11px 12px;background:#fff;color:#273445;font:inherit;font-size:14px}
+
+
+.market-product-image.bazar-zoomable-image{cursor:zoom-in}
+.market-product-image.bazar-zoomable-image:focus-visible{outline:3px solid #e8754b;outline-offset:3px}
+.bazar-image-lightbox{position:fixed;inset:0;z-index:10000;background:rgba(9,14,22,.94);display:flex;align-items:center;justify-content:center;padding:58px 54px 48px}
+.bazar-image-lightbox figure{margin:0;display:flex;flex-direction:column;align-items:center;gap:14px;max-width:min(100%,1100px);max-height:100%;min-width:0}
+.bazar-lightbox-image{display:block;max-width:100%;max-height:calc(100vh - 145px);width:auto;height:auto;object-fit:contain;border-radius:12px;box-shadow:0 12px 50px rgba(0,0,0,.35)}
+.bazar-lightbox-caption{color:#fff;text-align:center;font-size:13px}
+.bazar-lightbox-close,.bazar-lightbox-prev,.bazar-lightbox-next{position:absolute;border:1px solid rgba(255,255,255,.28);background:rgba(255,255,255,.12);color:#fff;display:grid;place-items:center;cursor:pointer}
+.bazar-lightbox-close{top:16px;right:18px;width:42px;height:42px;border-radius:50%;font-size:28px}
+.bazar-lightbox-prev,.bazar-lightbox-next{top:50%;transform:translateY(-50%);width:42px;height:58px;border-radius:12px;font-size:38px;line-height:1}
+.bazar-lightbox-prev{left:12px}.bazar-lightbox-next{right:12px}
+.bazar-lightbox-close:hover,.bazar-lightbox-prev:hover,.bazar-lightbox-next:hover{background:rgba(255,255,255,.24)}
+.bazar-image-lightbox button:focus-visible{outline:3px solid #f3a17f;outline-offset:3px}
+@media(max-width:600px){.bazar-image-lightbox{padding:60px 42px 42px}.bazar-lightbox-image{max-height:calc(100vh - 150px);max-width:100%}.bazar-lightbox-prev,.bazar-lightbox-next{width:34px;height:48px;font-size:30px}.bazar-lightbox-prev{left:4px}.bazar-lightbox-next{right:4px}.bazar-lightbox-close{top:10px;right:10px}}
