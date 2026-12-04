@@ -1708,6 +1708,7 @@ document.querySelectorAll("[data-view]").forEach(item => item.addEventListener("
   document.querySelectorAll(".bottom-nav-item[data-view]").forEach(button => button.classList.toggle("active", button.dataset.view === view));
   if (view === "feed") { window.location.reload(); return; }
   if (view === "profile") { showProfile().catch(error => notify(error.message)); return; }
+  if (view === "saved") { showSavedPosts().catch(error => notify(error.message)); return; }
   if (view === "discover") { showDiscover().catch(error => notify(error.message)); return; }
   if (view === "sell") { showSellerCabinet().catch(error => notify(error.message)); return; }
   if (view === "admin") { showAdminPanel().catch(error => notify(error.message)); return; }
@@ -1744,12 +1745,7 @@ document.querySelectorAll("#storeButton, #storeButtonSidebar").forEach(button =>
 });
 document.getElementById("refreshButton").addEventListener("click", () => renderSocialFeed().then(()=>notify("Lent yeniləndi.")));
 
-document.querySelectorAll(".save-btn").forEach(button => button.addEventListener("click", async () => {
-  const supabase = await supabasePromise;
-  const { data } = await supabase.auth.getSession();
-  if (!data.session) openAuth("login");
-  else notify("Yadda saxlanılanlar bölməsi növbəti mərhələdə aktivləşdiriləcək.");
-}));
+
 document.getElementById("searchInput").addEventListener("keydown", async event => {
   if (event.key !== "Enter") return;
   const term = event.target.value.trim();
