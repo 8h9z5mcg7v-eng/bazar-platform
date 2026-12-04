@@ -78,7 +78,8 @@ function setAuthMode(mode) {
   document.querySelector(".auth-switch").hidden = recovery;
   document.querySelector(".auth-legal").hidden = recovery;
   document.getElementById("fullName").required = signup;
-  document.getElementById("authPassword").autocomplete = signup ? "new-password" : "current-password";
+  document.getElementById("authPassword").autocomplete = signup || recovery ? "new-password" : "current-password";
+  document.getElementById("authPassword").value = "";
   document.getElementById("authSubmit").textContent = recovery ? "Şifrəni yenilə" : signup ? "Qeydiyyatdan keç" : "Daxil ol";
   document.getElementById("switchText").textContent = signup ? "Artıq hesabın var?" : "Hesabın yoxdur?";
   document.getElementById("switchMode").textContent = signup ? "Daxil ol" : "Qeydiyyatdan keç";
@@ -1586,7 +1587,7 @@ async function showProfile() {
     const { error: saveError } = await supabase.from("profiles").update({ full_name, username: username || null, bio: bio || null }).eq("id", user.id);
     save.disabled = false; save.textContent = "Məlumatları yadda saxla";
     if (saveError) message.textContent = saveError.code === "23505" ? "Bu istifadəçi adı artıq götürülüb." : "Yadda saxlamaq olmadı: " + saveError.message;
-    else { message.textContent = "Profil məlumatların yadda saxlanıldı."; document.querySelector(".profile-summary h2").textContent = full_name; document.querySelector(".profile-summary p").textContent = "@" + (username || "istifadəçi"); document.querySelector(".profile-avatar").textContent = full_name.charAt(0).toUpperCase(); }
+    else { message.textContent = "Profil məlumatların yadda saxlanıldı."; document.querySelector(".profile-summary h2").textContent = full_name; document.querySelector(".profile-summary p").textContent = "@" + (username || "istifadəçi"); const avatarElement = document.querySelector(".profile-avatar"); if (avatarElement && !avatarElement.querySelector("img")) avatarElement.textContent = full_name.charAt(0).toUpperCase(); }
   });
 }
 async function showProductReviews(productId, productName) {
