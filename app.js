@@ -960,6 +960,13 @@ async function showMarket() {
     grid.innerHTML = '<div class="empty-card market-empty"><div class="empty-icon">▦</div><h3>Hələ satışda məhsul yoxdur</h3><p>Mağazalar təsdiqlənib məhsullarını əlavə etdikcə burada görünəcəklər.</p></div>';
     return;
   }
+  const { data: { session: productSession } } = await supabase.auth.getSession();
+  let savedProductIds = new Set();
+  if (productSession) {
+    const { data: savedRows, error: savedError } = await supabase.from("saved_products").select("product_id").eq("user_id", productSession.user.id);
+    if (savedError) notify("Seçilmiş məhsullar yüklənmədi: " + savedError.message);
+    savedProductIds = new Set((savedRows || []).map(row => row.product_id));
+  }
   grid.innerHTML = products.map(product => {
     const shop = product.shops || {};
     const imageUrl = /^https?:\/\//i.test(product.image_url || "") ? product.image_url : "";
@@ -975,7 +982,7 @@ async function showMarket() {
       '<strong class="market-price">' + Number(product.price).toFixed(2) + ' AZN</strong>' +
       '<p class="market-shop">' + escapeHtml(shop.name || "BAZAR mağazası") + '</p>' +
       (product.description ? '<p class="market-description">' + escapeHtml(product.description) + '</p>' : '') +
-      '<button class="market-cart-add" data-cart-product="' + escapeAttr(product.id) + '">Səbətə əlavə et</button>' + '<button class="market-order" data-order-product="' + escapeAttr(product.id) + '">İndi sifariş et</button>' + (shop.owner_id ? '<button class="market-contact" data-shop-owner="' + escapeAttr(shop.owner_id) + '">Satıcıya yaz</button>' : '') +
+      '<button class="outline-btn market-save-product ' + (savedProductIds.has(product.id) ? 'saved' : '') + '" data-save-product="' + escapeAttr(product.id) + '">' + (savedProductIds.has(product.id) ? '★ Saxlanılıb' : '♡ Saxla') + '</button>' + '<button class="market-cart-add" data-cart-product="' + escapeAttr(product.id) + '">Səbətə əlavə et</button>' + '<button class="market-order" data-order-product="' + escapeAttr(product.id) + '">İndi sifariş et</button>' + (shop.owner_id ? '<button class="market-contact" data-shop-owner="' + escapeAttr(shop.owner_id) + '">Satıcıya yaz</button>' : '') +
       '</div></article>';
   }).join("");
   document.getElementById("marketSearch").addEventListener("input", event => {
@@ -987,6 +994,20 @@ async function showMarket() {
       card.hidden = !card.dataset.search.includes(term);
     });
   });
+  grid.querySelectorAll("[data-save-product]").forEach(button => button.addEventListener("click", async () => {
+    if (!productSession) { openAuth("login"); return; }
+    const productId = button.dataset.saveProduct;
+    const wasSaved = savedProductIds.has(productId);
+    button.disabled = true;
+    const result = wasSaved
+      ? await supabase.from("saved_products").delete().eq("user_id", productSession.user.id).eq("product_id", productId)
+      : await supabase.from("saved_products").insert({ user_id: productSession.user.id, product_id: productId });
+    button.disabled = false;
+    if (result.error) { notify("Məhsulu yadda saxlamaq olmadı: " + result.error.message); return; }
+    if (wasSaved) savedProductIds.delete(productId); else savedProductIds.add(productId);
+    button.classList.toggle("saved", !wasSaved);
+    button.textContent = wasSaved ? "♡ Saxla" : "★ Saxlanılıb";
+  }));
   grid.querySelectorAll("[data-cart-product]").forEach(button => button.addEventListener("click", async () => { button.disabled = true; await addToCart(button.dataset.cartProduct); button.disabled = false; }));
   grid.querySelectorAll("[data-order-product]").forEach(button => button.addEventListener("click", () => placeProductOrder(button.dataset.orderProduct)));
   grid.querySelectorAll("[data-shop-owner]").forEach(button => button.addEventListener("click", () => {
@@ -1260,7 +1281,7 @@ async function showProfile() {
         <div class="profile-cover"></div>
         <div class="profile-avatar">${profile.avatar_url?`<img src="${escapeAttr(profile.avatar_url)}" alt="Profil şəkli" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">`:(profile.full_name || user.email || "B").trim().charAt(0).toUpperCase()}</div>
         <div class="profile-summary"><h2>${escapeHtml(profile.full_name || "Adını əlavə et")}</h2><p>@${escapeHtml(profile.username || "istifadəçi")}</p><div class="profile-stats"><button type="button" class="profile-stat-link" data-own-follow-list="followers"><strong>${myFollowers||0}</strong> izləyici</button><button type="button" class="profile-stat-link" data-own-follow-list="following"><strong>${myFollowing||0}</strong> izlədiyi</button></div><span class="profile-role">${profile.role === "admin" ? "Administrator" : profile.role === "seller" ? "Satıcı" : "İstifadəçi"}</span></div>
-        <label class="outline-btn avatar-upload-label" for="profileAvatarInput">📷 Profil şəklini dəyiş<input id="profileAvatarInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden></label><button type="button" class="outline-btn" id="openSavedPosts">★ Yadda saxlanılan paylaşımlar</button>
+        <label class="outline-btn avatar-upload-label" for="profileAvatarInput">📷 Profil şəklini dəyiş<input id="profileAvatarInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden></label><button type="button" class="outline-btn" id="openSavedPosts">★ Yadda saxlanılan paylaşımlar</button><button type="button" class="outline-btn" id="openSavedProducts">♡ Seçilmiş məhsullar</button>
         <form id="profileForm" class="profile-form">
           <label>Ad və soyad<input id="profileName" maxlength="80" required value="${escapeAttr(profile.full_name || "")}" placeholder="Ad və soyad"></label>
           <label>İstifadəçi adı<input id="profileUsername" maxlength="30" value="${escapeAttr(profile.username || "")}" placeholder="məs: vuqar123"></label>
@@ -1273,6 +1294,7 @@ async function showProfile() {
     </div>`;
   document.getElementById("backToFeed").addEventListener("click", () => location.reload());
   document.getElementById("openSavedPosts").addEventListener("click", () => showSavedPosts().catch(error => notify(error.message)));
+  document.getElementById("openSavedProducts").addEventListener("click", () => showSavedProducts().catch(error => notify(error.message)));
   content.querySelectorAll("[data-own-follow-list]").forEach(btn=>btn.addEventListener("click",()=>showFollowList(user.id,btn.dataset.ownFollowList)));
   document.getElementById("profileAvatarInput").addEventListener("change", async event => {
     const file=event.target.files?.[0]; if(!file)return;
@@ -1301,6 +1323,37 @@ async function showProfile() {
     if (saveError) message.textContent = saveError.code === "23505" ? "Bu istifadəçi adı artıq götürülüb." : "Yadda saxlamaq olmadı: " + saveError.message;
     else { message.textContent = "Profil məlumatların yadda saxlanıldı."; document.querySelector(".profile-summary h2").textContent = full_name; document.querySelector(".profile-summary p").textContent = "@" + (username || "istifadəçi"); document.querySelector(".profile-avatar").textContent = full_name.charAt(0).toUpperCase(); }
   });
+}
+async function showSavedProducts() {
+  const supabase = await supabasePromise;
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) { openAuth("login"); return; }
+  const content = document.querySelector(".content");
+  content.innerHTML = '<div class="profile-page"><div class="section-heading"><div><h2>Seçilmiş məhsullar</h2><p class="muted">Sonra almaq üçün saxladığın məhsullar</p></div><button class="text-btn" id="savedProductsBack">← Profilim</button></div><div id="savedProductsList"><p class="muted">Yüklənir...</p></div></div>';
+  document.getElementById("savedProductsBack").addEventListener("click", () => showProfile().catch(error => notify(error.message)));
+  const target = document.getElementById("savedProductsList");
+  const { data: saved, error } = await supabase.from("saved_products").select("product_id,created_at").eq("user_id", session.user.id).order("created_at", { ascending: false }).limit(100);
+  if (error) { target.textContent = "Seçilmiş məhsullar yüklənmədi: " + error.message; return; }
+  if (!saved?.length) { target.innerHTML = '<div class="empty-card"><h3>Hələ məhsul saxlamamısan</h3><p>BAZAR bazarında ♡ Saxla düyməsi ilə məhsulları bu siyahıya əlavə edə bilərsən.</p></div>'; return; }
+  const ids = saved.map(row => row.product_id);
+  const { data: products, error: productsError } = await supabase.from("products").select("id,name,price,image_url,category,shops(name)").in("id", ids).eq("status", "approved");
+  if (productsError) { target.textContent = "Məhsullar yüklənmədi: " + productsError.message; return; }
+  const map = new Map((products || []).map(product => [product.id, product]));
+  const ordered = ids.map(id => map.get(id)).filter(Boolean);
+  if (!ordered.length) { target.innerHTML = '<div class="empty-card"><h3>Siyahı boşdur</h3><p>Saxlanılmış məhsullar artıq satışda olmaya bilər.</p></div>'; return; }
+  target.innerHTML = '<div class="market-grid">' + ordered.map(product => {
+    const imageUrl = /^https?:\/\//i.test(product.image_url || "") ? product.image_url : "";
+    const image = imageUrl ? '<img class="market-product-image" src="' + escapeAttr(imageUrl) + '" alt="' + escapeAttr(product.name) + '" loading="lazy">' : '<div class="market-product-placeholder">BAZAR<span>.</span></div>';
+    return '<article class="market-product" data-saved-product="' + escapeAttr(product.id) + '">' + image + '<div class="market-product-info">' + (product.category ? '<small class="market-category">' + escapeHtml(product.category) + '</small>' : '') + '<h3>' + escapeHtml(product.name) + '</h3><strong class="market-price">' + Number(product.price).toFixed(2) + ' AZN</strong><p class="market-shop">' + escapeHtml(product.shops?.name || "BAZAR mağazası") + '</p><button class="outline-btn" data-remove-saved-product="' + escapeAttr(product.id) + '">★ Saxlanılıb — çıxart</button><button class="market-cart-add" data-saved-cart="' + escapeAttr(product.id) + '">Səbətə əlavə et</button></div></article>';
+  }).join("") + '</div>';
+  target.querySelectorAll("[data-remove-saved-product]").forEach(button => button.addEventListener("click", async () => {
+    button.disabled = true;
+    const { error: removeError } = await supabase.from("saved_products").delete().eq("user_id", session.user.id).eq("product_id", button.dataset.removeSavedProduct);
+    if (removeError) { button.disabled = false; notify("Siyahıdan çıxarmaq olmadı: " + removeError.message); return; }
+    button.closest("[data-saved-product]").remove();
+    if (!target.querySelector("[data-saved-product]")) target.innerHTML = '<div class="empty-card"><h3>Seçilmiş məhsullar boşdur</h3><p>BAZAR bazarından yenidən məhsul əlavə edə bilərsən.</p></div>';
+  }));
+  target.querySelectorAll("[data-saved-cart]").forEach(button => button.addEventListener("click", async () => { button.disabled = true; await addToCart(button.dataset.savedCart); button.disabled = false; }));
 }
 async function showSavedPosts() {
   const supabase = await supabasePromise;
