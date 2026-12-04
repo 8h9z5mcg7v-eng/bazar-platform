@@ -1095,13 +1095,22 @@ async function showMarketShop(shopId) {
   target.insertAdjacentHTML("beforebegin", '<section class="seller-card">' + (shop.cover_url && /^https?:\\/\\//i.test(shop.cover_url) ? '<img src="' + escapeAttr(shop.cover_url) + '" alt="Mağaza örtüyü" style="width:100%;max-height:190px;object-fit:cover;border-radius:14px;margin-bottom:14px">' : '') + '<div class="section-heading"><div class="seller-top">' + (shop.logo_url && /^https?:\\/\\//i.test(shop.logo_url) ? '<img src="' + escapeAttr(shop.logo_url) + '" alt="Mağaza loqosu" style="width:76px;height:76px;object-fit:cover;border-radius:18px">' : '<div class="seller-icon">▦</div>') + '<div><h2>' + escapeHtml(shop.name) + '</h2><p class="muted">' + escapeHtml(shop.description || "BAZAR mağazası") + '</p></div></div><span class="seller-status approved">Təsdiqlənib</span></div>' + (shop.owner_id ? '<button class="market-contact" id="shopOwnerMessage">Satıcıya yaz</button>' : '') + '<p class="muted">' + (products || []).length + ' təsdiqlənmiş məhsul</p></section>');
   if (shop.owner_id) document.getElementById("shopOwnerMessage")?.addEventListener("click", () => openDirectMessage(shop.owner_id).catch(error => notify(error.message)));
   if (!products?.length) { target.innerHTML = '<div class="empty-card"><h3>Bu mağazada hələ məhsul yoxdur</h3><p>Mağaza yeni məhsullar əlavə etdikdə burada görünəcək.</p></div>'; return; }
-  target.innerHTML = products.map(product => {
-    const imageUrl = /^https?:\/\//i.test(product.image_url || "") ? product.image_url : "";
-    const image = imageUrl ? '<img class="market-product-image" src="' + escapeAttr(imageUrl) + '" alt="' + escapeAttr(product.name) + '" loading="lazy">' : '<div class="market-product-placeholder">BAZAR<span>.</span></div>';
-    const stats = reviewStats.get(product.id);
-    const rating = stats ? '<p class="market-rating">★ ' + (stats.total / stats.count).toFixed(1) + ' · ' + stats.count + ' rəy</p>' : '<p class="market-rating muted">Hələ rəy yoxdur</p>';
-    return '<article class="market-product">' + image + '<div class="market-product-info">' + (product.category ? '<small class="market-category">' + escapeHtml(product.category) + '</small>' : '') + '<h3>' + escapeHtml(product.name) + '</h3><strong class="market-price">' + Number(product.price).toFixed(2) + ' AZN</strong>' + rating + (product.description ? '<p class="market-description">' + escapeHtml(product.description) + '</p>' : '') + '<button class="outline-btn market-review-product" data-review-product="' + escapeAttr(product.id) + '" data-review-name="' + escapeAttr(product.name) + '">⭐ Rəylər</button><button class="market-cart-add" data-cart-product="' + escapeAttr(product.id) + '">Səbətə əlavə et</button><button class="market-order" data-order-product="' + escapeAttr(product.id) + '">İndi sifariş et</button></div></article>';
-  }).join("");
+  const groupedProducts = new Map();
+  (products || []).forEach(product => {
+    const category = (product.category || "").trim() || "Digər məhsullar";
+    if (!groupedProducts.has(category)) groupedProducts.set(category, []);
+    groupedProducts.get(category).push(product);
+  });
+  target.innerHTML = [...groupedProducts.entries()].map(([category, categoryProducts]) =>
+    '<section class="shop-product-category"><div class="section-heading"><div><h3>' + escapeHtml(category) + '</h3><p class="muted">' + categoryProducts.length + ' məhsul</p></div></div><div class="market-grid">' +
+    categoryProducts.map(product => {
+      const imageUrl = /^https?:\/\//i.test(product.image_url || "") ? product.image_url : "";
+      const image = imageUrl ? '<img class="market-product-image" src="' + escapeAttr(imageUrl) + '" alt="' + escapeAttr(product.name) + '" loading="lazy">' : '<div class="market-product-placeholder">BAZAR<span>.</span></div>';
+      const stats = reviewStats.get(product.id);
+      const rating = stats ? '<p class="market-rating">★ ' + (stats.total / stats.count).toFixed(1) + ' · ' + stats.count + ' rəy</p>' : '<p class="market-rating muted">Hələ rəy yoxdur</p>';
+      return '<article class="market-product">' + image + '<div class="market-product-info">' + (product.category ? '<small class="market-category">' + escapeHtml(product.category) + '</small>' : '') + '<h3>' + escapeHtml(product.name) + '</h3><strong class="market-price">' + Number(product.price).toFixed(2) + ' AZN</strong>' + rating + (product.description ? '<p class="market-description">' + escapeHtml(product.description) + '</p>' : '') + '<button class="outline-btn market-review-product" data-review-product="' + escapeAttr(product.id) + '" data-review-name="' + escapeAttr(product.name) + '">⭐ Rəylər</button><button class="market-cart-add" data-cart-product="' + escapeAttr(product.id) + '">Səbətə əlavə et</button><button class="market-order" data-order-product="' + escapeAttr(product.id) + '">İndi sifariş et</button></div></article>';
+    }).join("") + '</div></section>'
+  ).join("");
   target.querySelectorAll("[data-review-product]").forEach(button => button.addEventListener("click", () => showProductReviews(button.dataset.reviewProduct, button.dataset.reviewName).catch(error => notify(error.message))));
   target.querySelectorAll("[data-cart-product]").forEach(button => button.addEventListener("click", async () => { button.disabled = true; await addToCart(button.dataset.cartProduct); button.disabled = false; }));
   target.querySelectorAll("[data-order-product]").forEach(button => button.addEventListener("click", () => placeProductOrder(button.dataset.orderProduct)));
