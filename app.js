@@ -743,7 +743,7 @@ async function showSellerCabinet() {
         button.textContent = "Dəyişiklikləri yadda saxla";
         return;
       }
-      notify("Məhsul məlumatları yeniləndi.");
+      notify("Məlumatlar yeniləndi; məhsul yenidən yoxlamaya göndərildi.");
       await showSellerCabinet();
     });
   });
@@ -763,7 +763,7 @@ async function showSellerCabinet() {
         for (const file of files) urls.push(await uploadBazarMedia(supabase, user.id, file, "products"));
         const { error: updateError } = await supabase.rpc("update_bazar_product_images", { p_product_id: productId, p_image_urls: urls });
         if (updateError) throw updateError;
-        notify("Məhsul şəkilləri yeniləndi.");
+        notify("Şəkillər yeniləndi; məhsul yenidən yoxlamaya göndərildi.");
         await showSellerCabinet();
       } catch (error) {
         notify("Şəkilləri yeniləmək olmadı: " + error.message);
@@ -778,7 +778,7 @@ async function showSellerCabinet() {
       button.disabled = true; button.textContent = "Silinir...";
       const { error: updateError } = await supabase.rpc("update_bazar_product_images", { p_product_id: button.dataset.productImageClear, p_image_urls: [] });
       if (updateError) { notify("Şəkillər silinmədi: " + updateError.message); button.disabled = false; button.textContent = "Şəkilləri sil"; return; }
-      notify("Məhsul şəkilləri silindi.");
+      notify("Şəkillər silindi; məhsul yenidən yoxlamaya göndərildi.");
       await showSellerCabinet();
     });
   });
