@@ -611,7 +611,7 @@ async function showSellerCabinet() {
   const user = session.user;
   const content = document.querySelector(".content");
   const { data: shops, error } = await supabase.from("shops")
-    .select("id,name,description,status,created_at").eq("owner_id", user.id).order("created_at", { ascending: false });
+    .select("id,name,description,logo_url,cover_url,status,created_at").eq("owner_id", user.id).order("created_at", { ascending: false });
   if (error) { notify("Mağaza məlumatlarını yükləmək olmadı: " + error.message); return; }
   const shop = shops?.[0];
   if (!shop) {
@@ -655,6 +655,16 @@ async function showSellerCabinet() {
       ${shop.status === "pending" ? '<p class="seller-note">Mağazan administrator tərəfindən yoxlanılır. Təsdiqdən sonra məhsul əlavə edə biləcəksən.</p>' : ""}
       ${shop.status === "rejected" ? '<p class="seller-note">Mağaza müraciətin təsdiqlənməyib. Dəstək üçün bizimlə əlaqə saxla.</p>' : ""}
     </section>
+    <section class="seller-card"><h3>Mağazanın görünüşü</h3>
+      <p class="muted">Loqo və örtük şəkli mağaza səhifəndə görünəcək. JPG, PNG, WEBP və GIF — maksimum 10 MB.</p>
+      <form id="shopBrandingForm" class="seller-form">
+        <label>Mağaza loqosu<input id="shopLogoFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></label>
+        ${shop.logo_url ? '<img src="' + escapeAttr(shop.logo_url) + '" alt="Mağaza loqosu" style="width:88px;height:88px;object-fit:cover;border-radius:18px">' : '<p class="muted">Loqo əlavə edilməyib.</p>'}
+        <label>Örtük şəkli<input id="shopCoverFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></label>
+        ${shop.cover_url ? '<img src="' + escapeAttr(shop.cover_url) + '" alt="Mağaza örtüyü" style="width:100%;max-height:150px;object-fit:cover;border-radius:14px">' : '<p class="muted">Örtük şəkli əlavə edilməyib.</p>'}
+        <button class="primary-btn" id="saveShopBranding" type="submit">Şəkilləri yadda saxla</button><p id="shopBrandingMessage" class="profile-message" role="status"></p>
+      </form>
+    </section>
     ${shop.status === "approved" ? `
       <section class="seller-card"><h3>Yeni məhsul əlavə et</h3>
       <form id="productForm" class="seller-form">
@@ -668,6 +678,27 @@ async function showSellerCabinet() {
       <section class="seller-card"><h3>Məhsullarım</h3>${productRows.length ? productRows.map(p => `<div class="seller-product"><div><strong>${escapeHtml(p.name)}</strong><small>${Number(p.price).toFixed(2)} AZN</small></div><span class="seller-status ${p.status === "approved" ? "approved" : ""}">${p.status === "approved" ? "Aktiv" : p.status === "rejected" ? "Rədd edilib" : "Yoxlanılır"}</span></div>`).join("") : '<p class="muted">Hələ məhsul əlavə etməmisən.</p>'}</section>` : ""}
     </div>`;
   document.getElementById("sellerBack").addEventListener("click", () => location.reload());
+  document.getElementById("shopBrandingForm").addEventListener("submit", async event => {
+    event.preventDefault();
+    const button = document.getElementById("saveShopBranding");
+    const message = document.getElementById("shopBrandingMessage");
+    const logoFile = document.getElementById("shopLogoFile").files[0];
+    const coverFile = document.getElementById("shopCoverFile").files[0];
+    if (!logoFile && !coverFile) { message.textContent = "Əvvəlcə loqo və ya örtük şəkli seç."; return; }
+    button.disabled = true; button.textContent = "Yüklənir...";
+    try {
+      const updates = {};
+      if (logoFile) updates.logo_url = await uploadBazarMedia(supabase, user.id, logoFile, "shop-logos");
+      if (coverFile) updates.cover_url = await uploadBazarMedia(supabase, user.id, coverFile, "shop-covers");
+      const { error: updateError } = await supabase.from("shops").update(updates).eq("id", shop.id).eq("owner_id", user.id);
+      if (updateError) throw updateError;
+      notify("Mağaza şəkilləri yeniləndi.");
+      await showSellerCabinet();
+    } catch (error) {
+      message.textContent = "Şəkilləri yadda saxlamaq olmadı: " + error.message;
+      button.disabled = false; button.textContent = "Şəkilləri yadda saxla";
+    }
+  });
   const productForm = document.getElementById("productForm");
   if (productForm) productForm.addEventListener("submit", async event => {
     event.preventDefault();
@@ -923,7 +954,7 @@ async function showMarket() {
   const grid = document.getElementById("marketProducts");
   const shopsGrid = document.getElementById("marketShops");
   const { data: shops, error: shopsError } = await supabase.from("shops")
-    .select("id,name,description,created_at").eq("status","approved").order("created_at",{ascending:false}).limit(100);
+    .select("id,name,description,logo_url,cover_url,created_at").eq("status","approved").order("created_at",{ascending:false}).limit(100);
   if (shopsError) {
     shopsGrid.innerHTML = '<div class="empty-card"><p>Mağazaları yükləmək olmadı: ' + escapeHtml(shopsError.message) + '</p></div>';
   } else if (!shops?.length) {
@@ -935,7 +966,7 @@ async function showMarket() {
       const { data: shopFollows } = await supabase.from("shop_follows").select("shop_id").eq("user_id", marketSession.user.id);
       followedShopIds = new Set((shopFollows || []).map(row => row.shop_id));
     }
-    shopsGrid.innerHTML = shops.map(shop => '<article class="market-shop-card" data-search="' + escapeAttr((shop.name + " " + (shop.description || "")).toLowerCase()) + '"><div class="market-shop-avatar">▦</div><div><strong>' + escapeHtml(shop.name) + '</strong><p>' + escapeHtml(shop.description || "BAZAR mağazası") + '</p><button class="outline-btn" data-open-shop="' + escapeAttr(shop.id) + '">Mağazaya bax</button><button class="shop-follow-btn ' + (followedShopIds.has(shop.id) ? 'following' : '') + '" data-shop-follow="' + escapeAttr(shop.id) + '">' + (followedShopIds.has(shop.id) ? '✓ İzləyirsən' : '+ Mağazanı izlə') + '</button></div><span class="seller-status approved">Təsdiqlənib</span></article>').join("");
+    shopsGrid.innerHTML = shops.map(shop => '<article class="market-shop-card" data-search="' + escapeAttr((shop.name + " " + (shop.description || "")).toLowerCase()) + '">' + (shop.logo_url && /^https?:\\/\\//i.test(shop.logo_url) ? '<img class="market-shop-avatar" src="' + escapeAttr(shop.logo_url) + '" alt="' + escapeAttr(shop.name) + '">' : '<div class="market-shop-avatar">▦</div>') + '<div><strong>' + escapeHtml(shop.name) + '</strong><p>' + escapeHtml(shop.description || "BAZAR mağazası") + '</p><button class="outline-btn" data-open-shop="' + escapeAttr(shop.id) + '">Mağazaya bax</button><button class="shop-follow-btn ' + (followedShopIds.has(shop.id) ? 'following' : '') + '" data-shop-follow="' + escapeAttr(shop.id) + '">' + (followedShopIds.has(shop.id) ? '✓ İzləyirsən' : '+ Mağazanı izlə') + '</button></div><span class="seller-status approved">Təsdiqlənib</span></article>').join("");
     shopsGrid.querySelectorAll("[data-open-shop]").forEach(button => button.addEventListener("click", () => showMarketShop(button.dataset.openShop).catch(error => notify("Mağaza açıla bilmədi: " + error.message))));
     shopsGrid.querySelectorAll("[data-shop-follow]").forEach(button => button.addEventListener("click", async () => {
       if (!marketSession) { openAuth("login"); return; }
@@ -1034,7 +1065,7 @@ async function showMarketShop(shopId) {
   content.innerHTML = '<div class="market-page"><div class="section-heading"><div><h2>Mağaza</h2><p class="muted">Mağaza məlumatları yüklənir...</p></div><button class="text-btn" id="shopMarketBack">← Bazara qayıt</button></div><div id="shopMarketProducts" class="market-grid"></div></div>';
   document.getElementById("shopMarketBack").addEventListener("click", () => showMarket());
   const [{ data: shop, error: shopError }, { data: products, error: productsError }] = await Promise.all([
-    supabase.from("shops").select("id,name,description,owner_id").eq("id", shopId).eq("status", "approved").maybeSingle(),
+    supabase.from("shops").select("id,name,description,logo_url,cover_url,owner_id").eq("id", shopId).eq("status", "approved").maybeSingle(),
     supabase.from("products").select("id,name,description,price,image_url,category").eq("shop_id", shopId).eq("status", "approved").order("created_at", { ascending: false }).limit(100)
   ]);
   const target = document.getElementById("shopMarketProducts");
@@ -1051,7 +1082,7 @@ async function showMarketShop(shopId) {
     });
   }
   const { data: { session } } = await supabase.auth.getSession();
-  target.insertAdjacentHTML("beforebegin", '<section class="seller-card"><div class="section-heading"><div><h2>' + escapeHtml(shop.name) + '</h2><p class="muted">' + escapeHtml(shop.description || "BAZAR mağazası") + '</p></div><span class="seller-status approved">Təsdiqlənib</span></div>' + (shop.owner_id ? '<button class="market-contact" id="shopOwnerMessage">Satıcıya yaz</button>' : '') + '<p class="muted">' + (products || []).length + ' təsdiqlənmiş məhsul</p></section>');
+  target.insertAdjacentHTML("beforebegin", '<section class="seller-card">' + (shop.cover_url && /^https?:\\/\\//i.test(shop.cover_url) ? '<img src="' + escapeAttr(shop.cover_url) + '" alt="Mağaza örtüyü" style="width:100%;max-height:190px;object-fit:cover;border-radius:14px;margin-bottom:14px">' : '') + '<div class="section-heading"><div class="seller-top">' + (shop.logo_url && /^https?:\\/\\//i.test(shop.logo_url) ? '<img src="' + escapeAttr(shop.logo_url) + '" alt="Mağaza loqosu" style="width:76px;height:76px;object-fit:cover;border-radius:18px">' : '<div class="seller-icon">▦</div>') + '<div><h2>' + escapeHtml(shop.name) + '</h2><p class="muted">' + escapeHtml(shop.description || "BAZAR mağazası") + '</p></div></div><span class="seller-status approved">Təsdiqlənib</span></div>' + (shop.owner_id ? '<button class="market-contact" id="shopOwnerMessage">Satıcıya yaz</button>' : '') + '<p class="muted">' + (products || []).length + ' təsdiqlənmiş məhsul</p></section>');
   if (shop.owner_id) document.getElementById("shopOwnerMessage")?.addEventListener("click", () => openDirectMessage(shop.owner_id).catch(error => notify(error.message)));
   if (!products?.length) { target.innerHTML = '<div class="empty-card"><h3>Bu mağazada hələ məhsul yoxdur</h3><p>Mağaza yeni məhsullar əlavə etdikdə burada görünəcək.</p></div>'; return; }
   target.innerHTML = products.map(product => {
