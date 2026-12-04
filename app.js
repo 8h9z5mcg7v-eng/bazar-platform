@@ -699,6 +699,18 @@ async function showSellerCabinet() {
       button.disabled = false; button.textContent = "Şəkilləri yadda saxla";
     }
   });
+  const productImageInput = document.getElementById("productImageFile");
+  if (productImageInput) productImageInput.addEventListener("change", () => {
+    const files = Array.from(productImageInput.files || []);
+    const preview = document.getElementById("productImagePreview");
+    if (!preview) return;
+    if (files.length > 5) {
+      productImageInput.value = "";
+      preview.textContent = "Maksimum 5 şəkil seçə bilərsən.";
+      return;
+    }
+    preview.innerHTML = files.map((file, index) => '<div class="product-image-preview-item"><img src="' + URL.createObjectURL(file) + '" alt="Seçilmiş şəkil ' + (index + 1) + '"><span>' + (index + 1) + '</span></div>').join("");
+  });
   const productForm = document.getElementById("productForm");
   if (productForm) productForm.addEventListener("submit", async event => {
     event.preventDefault();
