@@ -671,7 +671,7 @@ async function showSellerCabinet() {
         <label>Məhsulun adı<input id="productName" maxlength="120" required placeholder="Məs: Qadın çantası"></label>
         <label>Kateqoriya<select id="productCategory"><option value="">Kateqoriya seç</option><option>Geyim və moda</option><option>Elektronika</option><option>Telefon və aksesuar</option><option>Ev və məişət</option><option>Gözəllik və sağlamlıq</option><option>Uşaq və oyuncaq</option><option>İdman və istirahət</option><option>Ərzaq</option><option>Avtomobil</option><option>Kitab və dəftərxana</option><option>Zərgərlik</option><option>Digər</option></select></label>
         <label>Qiymət (AZN)<input id="productPrice" type="number" min="0.01" step="0.01" required placeholder="25.00"></label>
-        <label>Məhsul şəkli<input id="productImageFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif"></label><label>Şəkil linki (istəyə görə)<input id="productImage" type="url" placeholder="https://..."></label><p class="muted">Telefon qalereyasından şəkil seçə bilərsən. Maksimum 10 MB.</p>
+        <label>Məhsul şəkilləri (maksimum 5)<input id="productImageFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple></label><label>Əsas şəkil linki (istəyə görə)<input id="productImage" type="url" placeholder="https://..."></label><p class="muted">Telefon qalereyasından 5-ə qədər şəkil seçə bilərsən. Hər şəkil maksimum 10 MB.</p><div id="productImagePreview" class="product-image-preview" aria-live="polite"></div>
         <label>Təsvir<textarea id="productDescription" rows="3" maxlength="1000" placeholder="Məhsul haqqında məlumat"></textarea></label>
         <button class="primary-btn" id="addProduct" type="submit">Məhsulu yoxlamaya göndər</button><p id="productMessage" class="profile-message" role="status"></p>
       </form></section>
@@ -707,19 +707,23 @@ async function showSellerCabinet() {
     const name = document.getElementById("productName").value.trim();
     const price = Number(document.getElementById("productPrice").value);
     let image_url = document.getElementById("productImage").value.trim();
-    const imageFile = document.getElementById("productImageFile").files[0];
+    const imageFiles = Array.from(document.getElementById("productImageFile").files || []);
+    if (imageFiles.length > 5) { message.textContent = "Maksimum 5 şəkil seçə bilərsən."; return; }
     if (!name || !Number.isFinite(price) || price <= 0) { message.textContent = "Məhsul adı və düzgün qiymət daxil et."; return; }
     button.disabled = true; button.textContent = "Göndərilir...";
+    let image_urls = [];
     let insertError = null;
     try {
-      if (imageFile) image_url = await uploadBazarMedia(supabase, user.id, imageFile, "products");
+      for (const file of imageFiles) image_urls.push(await uploadBazarMedia(supabase, user.id, file, "products"));
+      if (image_urls.length) image_url = image_urls[0];
+      else if (image_url) image_urls = [image_url];
     } catch (uploadError) {
       button.disabled = false; button.textContent = "Məhsulu yoxlamaya göndər";
       message.textContent = "Şəkil yüklənmədi: " + uploadError.message; return;
     }
     const { error: productInsertError } = await supabase.from("products").insert({
       shop_id: shop.id, name, price, category: document.getElementById("productCategory").value.trim() || null,
-      image_url: image_url || null, description: document.getElementById("productDescription").value.trim() || null, status: "pending"
+      image_url: image_url || null, image_urls, description: document.getElementById("productDescription").value.trim() || null, status: "pending"
     });
     insertError = productInsertError;
     button.disabled = false; button.textContent = "Məhsulu yoxlamaya göndər";
@@ -981,13 +985,16 @@ function openBazarImageGallery(images, startIndex = 0) {
 }
 function enableBazarImageGallery(container) {
   if (!container) return;
-  const images = [...container.querySelectorAll(".market-product-image")].map(img => ({ src: img.currentSrc || img.src, alt: img.alt || "Məhsul" }));
-  container.querySelectorAll(".market-product-image").forEach((img, index) => {
+  container.querySelectorAll(".market-product-image").forEach(img => {
+    let urls = [];
+    try { urls = JSON.parse(img.dataset.gallery || "[]"); } catch {}
+    if (!Array.isArray(urls) || !urls.length) urls = [img.currentSrc || img.src];
+    const images = urls.filter(url => typeof url === "string" && /^https?:\/\//i.test(url)).slice(0, 5).map(src => ({ src, alt: img.alt || "Məhsul" }));
     img.classList.add("bazar-zoomable-image");
     img.tabIndex = 0;
     img.setAttribute("role", "button");
-    img.setAttribute("aria-label", "Şəkli böyüt: " + (img.alt || "Məhsul"));
-    const open = () => openBazarImageGallery(images, index);
+    img.setAttribute("aria-label", "Şəkli böyüt: " + (img.alt || "Məhsul") + (images.length > 1 ? " · " + images.length + " şəkil" : ""));
+    const open = () => openBazarImageGallery(images, 0);
     img.addEventListener("click", open);
     img.addEventListener("keydown", event => {
       if (event.key === "Enter" || event.key === " ") { event.preventDefault(); open(); }
@@ -1038,7 +1045,7 @@ async function showMarket() {
     }));
   }
   const { data: products, error } = await supabase.from("products")
-    .select("id,name,description,price,image_url,category,shops(id,name,owner_id)")
+    .select("id,name,description,price,image_url,image_urls,category,shops(id,name,owner_id)")
     .eq("status", "approved").order("created_at", { ascending: false }).limit(100);
   if (error) {
     grid.innerHTML = '<div class="empty-card"><h3>Məhsullar yüklənmədi</h3><p>Bir az sonra yenidən yoxla.</p></div>';
@@ -1067,9 +1074,10 @@ async function showMarket() {
   }
   grid.innerHTML = products.map(product => {
     const shop = product.shops || {};
-    const imageUrl = /^https?:\/\//i.test(product.image_url || "") ? product.image_url : "";
+    const galleryUrls = [...new Set([...(Array.isArray(product.image_urls) ? product.image_urls : []), product.image_url].filter(url => typeof url === "string" && /^https?:\/\//i.test(url)))].slice(0, 5);
+    const imageUrl = galleryUrls[0] || "";
     const image = imageUrl
-      ? '<img class="market-product-image" src="' + escapeAttr(imageUrl) + '" alt="' + escapeAttr(product.name) + '" loading="lazy">'
+      ? '<img class="market-product-image" src="' + escapeAttr(imageUrl) + '" data-gallery="' + escapeAttr(JSON.stringify(galleryUrls)) + '" alt="' + escapeAttr(product.name) + '" loading="lazy">'
       : '<div class="market-product-placeholder">BAZAR<span>.</span></div>';
     const searchable = (product.name + " " + (product.category || "") + " " + (shop.name || "")).toLowerCase();
     return '<article class="market-product" data-category="' + escapeAttr((product.category || "").trim()) + '" data-search="' + escapeAttr(searchable) + '">' +
@@ -1133,7 +1141,7 @@ async function showMarketShop(shopId) {
   document.getElementById("shopMarketBack").addEventListener("click", () => showMarket());
   const [{ data: shop, error: shopError }, { data: products, error: productsError }] = await Promise.all([
     supabase.from("shops").select("id,name,description,logo_url,cover_url,owner_id").eq("id", shopId).eq("status", "approved").maybeSingle(),
-    supabase.from("products").select("id,name,description,price,image_url,category").eq("shop_id", shopId).eq("status", "approved").order("created_at", { ascending: false }).limit(100)
+    supabase.from("products").select("id,name,description,price,image_url,image_urls,category").eq("shop_id", shopId).eq("status", "approved").order("created_at", { ascending: false }).limit(100)
   ]);
   const target = document.getElementById("shopMarketProducts");
   if (shopError || !shop) { target.innerHTML = '<div class="empty-card"><p>Mağaza tapılmadı və ya artıq aktiv deyil.</p></div>'; return; }
@@ -1161,8 +1169,9 @@ async function showMarketShop(shopId) {
   target.innerHTML = [...groupedProducts.entries()].map(([category, categoryProducts]) =>
     '<section class="shop-product-category"><div class="section-heading"><div><h3>' + escapeHtml(category) + '</h3><p class="muted">' + categoryProducts.length + ' məhsul</p></div></div><div class="market-grid">' +
     categoryProducts.map(product => {
-      const imageUrl = /^https?:\/\//i.test(product.image_url || "") ? product.image_url : "";
-      const image = imageUrl ? '<img class="market-product-image" src="' + escapeAttr(imageUrl) + '" alt="' + escapeAttr(product.name) + '" loading="lazy">' : '<div class="market-product-placeholder">BAZAR<span>.</span></div>';
+      const galleryUrls = [...new Set([...(Array.isArray(product.image_urls) ? product.image_urls : []), product.image_url].filter(url => typeof url === "string" && /^https?:\/\//i.test(url)))].slice(0, 5);
+      const imageUrl = galleryUrls[0] || "";
+      const image = imageUrl ? '<img class="market-product-image" src="' + escapeAttr(imageUrl) + '" data-gallery="' + escapeAttr(JSON.stringify(galleryUrls)) + '" alt="' + escapeAttr(product.name) + '" loading="lazy">' : '<div class="market-product-placeholder">BAZAR<span>.</span></div>';
       const stats = reviewStats.get(product.id);
       const rating = stats ? '<p class="market-rating">★ ' + (stats.total / stats.count).toFixed(1) + ' · ' + stats.count + ' rəy</p>' : '<p class="market-rating muted">Hələ rəy yoxdur</p>';
       return '<article class="market-product">' + image + '<div class="market-product-info">' + (product.category ? '<small class="market-category">' + escapeHtml(product.category) + '</small>' : '') + '<h3>' + escapeHtml(product.name) + '</h3><strong class="market-price">' + Number(product.price).toFixed(2) + ' AZN</strong>' + rating + (product.description ? '<p class="market-description">' + escapeHtml(product.description) + '</p>' : '') + '<button class="outline-btn market-review-product" data-review-product="' + escapeAttr(product.id) + '" data-review-name="' + escapeAttr(product.name) + '">⭐ Rəylər</button><button class="market-cart-add" data-cart-product="' + escapeAttr(product.id) + '">Səbətə əlavə et</button><button class="market-order" data-order-product="' + escapeAttr(product.id) + '">İndi sifariş et</button></div></article>';
