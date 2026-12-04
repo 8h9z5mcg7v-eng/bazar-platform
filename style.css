@@ -183,3 +183,11 @@
 .seller-product-tools .outline-btn{font-size:12px;padding:8px 10px}
 .seller-product-tools .danger-btn{color:#b42318;border-color:#e4a09b}
 @media(min-width:640px){.seller-product-manage{flex-direction:row;align-items:center;justify-content:space-between}.seller-product-tools{justify-content:flex-end}}
+
+
+.seller-product-edit-form{display:grid;grid-template-columns:1fr;gap:10px;width:100%;padding:14px;border:1px solid var(--border,#ddd);border-radius:12px;background:var(--surface,#fafafa)}
+.seller-product-edit-form[hidden]{display:none}
+.seller-product-edit-form label{display:grid;gap:5px;font-size:13px;color:var(--muted,#666)}
+.seller-product-edit-form input,.seller-product-edit-form select,.seller-product-edit-form textarea{width:100%;min-width:0;padding:10px;border:1px solid var(--border,#ddd);border-radius:9px;background:var(--background,#fff);color:inherit;font:inherit}
+.seller-product-edit-form button{width:100%}
+@media(min-width:640px){.seller-product-edit-form{grid-template-columns:1fr 1fr}.seller-product-edit-form label:nth-child(4){grid-column:1/-1}.seller-product-edit-form button{width:auto;justify-self:start}}
