@@ -935,7 +935,8 @@ async function showMarket() {
       const { data: shopFollows } = await supabase.from("shop_follows").select("shop_id").eq("user_id", marketSession.user.id);
       followedShopIds = new Set((shopFollows || []).map(row => row.shop_id));
     }
-    shopsGrid.innerHTML = shops.map(shop => '<article class="market-shop-card" data-search="' + escapeAttr((shop.name + " " + (shop.description || "")).toLowerCase()) + '"><div class="market-shop-avatar">▦</div><div><strong>' + escapeHtml(shop.name) + '</strong><p>' + escapeHtml(shop.description || "BAZAR mağazası") + '</p><button class="shop-follow-btn ' + (followedShopIds.has(shop.id) ? 'following' : '') + '" data-shop-follow="' + escapeAttr(shop.id) + '">' + (followedShopIds.has(shop.id) ? '✓ İzləyirsən' : '+ Mağazanı izlə') + '</button></div><span class="seller-status approved">Təsdiqlənib</span></article>').join("");
+    shopsGrid.innerHTML = shops.map(shop => '<article class="market-shop-card" data-search="' + escapeAttr((shop.name + " " + (shop.description || "")).toLowerCase()) + '"><div class="market-shop-avatar">▦</div><div><strong>' + escapeHtml(shop.name) + '</strong><p>' + escapeHtml(shop.description || "BAZAR mağazası") + '</p><button class="outline-btn" data-open-shop="' + escapeAttr(shop.id) + '">Mağazaya bax</button><button class="shop-follow-btn ' + (followedShopIds.has(shop.id) ? 'following' : '') + '" data-shop-follow="' + escapeAttr(shop.id) + '">' + (followedShopIds.has(shop.id) ? '✓ İzləyirsən' : '+ Mağazanı izlə') + '</button></div><span class="seller-status approved">Təsdiqlənib</span></article>').join("");
+    shopsGrid.querySelectorAll("[data-open-shop]").forEach(button => button.addEventListener("click", () => showMarketShop(button.dataset.openShop).catch(error => notify("Mağaza açıla bilmədi: " + error.message))));
     shopsGrid.querySelectorAll("[data-shop-follow]").forEach(button => button.addEventListener("click", async () => {
       if (!marketSession) { openAuth("login"); return; }
       const shopId = button.dataset.shopFollow;
@@ -1025,6 +1026,44 @@ async function showMarket() {
   grid.querySelectorAll("[data-shop-owner]").forEach(button => button.addEventListener("click", () => {
     openDirectMessage(button.dataset.shopOwner).catch(error => notify(error.message));
   }));
+}
+
+async function showMarketShop(shopId) {
+  const supabase = await supabasePromise;
+  const content = document.querySelector(".content");
+  content.innerHTML = '<div class="market-page"><div class="section-heading"><div><h2>Mağaza</h2><p class="muted">Mağaza məlumatları yüklənir...</p></div><button class="text-btn" id="shopMarketBack">← Bazara qayıt</button></div><div id="shopMarketProducts" class="market-grid"></div></div>';
+  document.getElementById("shopMarketBack").addEventListener("click", () => showMarket());
+  const [{ data: shop, error: shopError }, { data: products, error: productsError }] = await Promise.all([
+    supabase.from("shops").select("id,name,description,owner_id").eq("id", shopId).eq("status", "approved").maybeSingle(),
+    supabase.from("products").select("id,name,description,price,image_url,category").eq("shop_id", shopId).eq("status", "approved").order("created_at", { ascending: false }).limit(100)
+  ]);
+  const target = document.getElementById("shopMarketProducts");
+  if (shopError || !shop) { target.innerHTML = '<div class="empty-card"><p>Mağaza tapılmadı və ya artıq aktiv deyil.</p></div>'; return; }
+  if (productsError) { target.innerHTML = '<div class="empty-card"><p>Məhsulları yükləmək olmadı: ' + escapeHtml(productsError.message) + '</p></div>'; return; }
+  const productIds = (products || []).map(product => product.id);
+  let reviewStats = new Map();
+  if (productIds.length) {
+    const { data: reviews, error: reviewsError } = await supabase.from("product_reviews").select("product_id,rating").in("product_id", productIds);
+    if (reviewsError) notify("Reytinqlər yüklənmədi: " + reviewsError.message);
+    (reviews || []).forEach(review => {
+      const item = reviewStats.get(review.product_id) || { total: 0, count: 0 };
+      item.total += Number(review.rating); item.count += 1; reviewStats.set(review.product_id, item);
+    });
+  }
+  const { data: { session } } = await supabase.auth.getSession();
+  target.insertAdjacentHTML("beforebegin", '<section class="seller-card"><div class="section-heading"><div><h2>' + escapeHtml(shop.name) + '</h2><p class="muted">' + escapeHtml(shop.description || "BAZAR mağazası") + '</p></div><span class="seller-status approved">Təsdiqlənib</span></div>' + (shop.owner_id ? '<button class="market-contact" id="shopOwnerMessage">Satıcıya yaz</button>' : '') + '<p class="muted">' + (products || []).length + ' təsdiqlənmiş məhsul</p></section>');
+  if (shop.owner_id) document.getElementById("shopOwnerMessage")?.addEventListener("click", () => openDirectMessage(shop.owner_id).catch(error => notify(error.message)));
+  if (!products?.length) { target.innerHTML = '<div class="empty-card"><h3>Bu mağazada hələ məhsul yoxdur</h3><p>Mağaza yeni məhsullar əlavə etdikdə burada görünəcək.</p></div>'; return; }
+  target.innerHTML = products.map(product => {
+    const imageUrl = /^https?:\/\//i.test(product.image_url || "") ? product.image_url : "";
+    const image = imageUrl ? '<img class="market-product-image" src="' + escapeAttr(imageUrl) + '" alt="' + escapeAttr(product.name) + '" loading="lazy">' : '<div class="market-product-placeholder">BAZAR<span>.</span></div>';
+    const stats = reviewStats.get(product.id);
+    const rating = stats ? '<p class="market-rating">★ ' + (stats.total / stats.count).toFixed(1) + ' · ' + stats.count + ' rəy</p>' : '<p class="market-rating muted">Hələ rəy yoxdur</p>';
+    return '<article class="market-product">' + image + '<div class="market-product-info">' + (product.category ? '<small class="market-category">' + escapeHtml(product.category) + '</small>' : '') + '<h3>' + escapeHtml(product.name) + '</h3><strong class="market-price">' + Number(product.price).toFixed(2) + ' AZN</strong>' + rating + (product.description ? '<p class="market-description">' + escapeHtml(product.description) + '</p>' : '') + '<button class="outline-btn market-review-product" data-review-product="' + escapeAttr(product.id) + '" data-review-name="' + escapeAttr(product.name) + '">⭐ Rəylər</button><button class="market-cart-add" data-cart-product="' + escapeAttr(product.id) + '">Səbətə əlavə et</button><button class="market-order" data-order-product="' + escapeAttr(product.id) + '">İndi sifariş et</button></div></article>';
+  }).join("");
+  target.querySelectorAll("[data-review-product]").forEach(button => button.addEventListener("click", () => showProductReviews(button.dataset.reviewProduct, button.dataset.reviewName).catch(error => notify(error.message))));
+  target.querySelectorAll("[data-cart-product]").forEach(button => button.addEventListener("click", async () => { button.disabled = true; await addToCart(button.dataset.cartProduct); button.disabled = false; }));
+  target.querySelectorAll("[data-order-product]").forEach(button => button.addEventListener("click", () => placeProductOrder(button.dataset.orderProduct)));
 }
 
 async function showFollowList(profileId,kind) {
