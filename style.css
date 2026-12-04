@@ -144,3 +144,9 @@
 .comment-reply-form{display:flex;gap:7px;margin:7px 0 8px 16px}
 .comment-reply-form input{flex:1;min-width:0;border:1px solid #e1e6eb;border-radius:9px;padding:9px;font:inherit;font-size:12px}
 .comment-reply-form button{border:0;border-radius:9px;padding:8px 11px;background:#ed7045;color:white;font-weight:700;font-size:11px}
+
+
+.market-category-filters{display:flex;gap:8px;overflow-x:auto;padding:4px 0 14px;margin:0 0 8px;scrollbar-width:thin}
+.market-category-chip{flex:0 0 auto;border:1px solid #e1e6eb;background:#fff;color:#526071;border-radius:999px;padding:9px 14px;font:inherit;font-size:12px;font-weight:700;cursor:pointer;white-space:nowrap}
+.market-category-chip.active{background:#202a38;border-color:#202a38;color:#fff}
+.seller-form select{width:100%;border:1px solid #e1e6eb;border-radius:10px;padding:11px 12px;background:#fff;color:#273445;font:inherit;font-size:14px}
