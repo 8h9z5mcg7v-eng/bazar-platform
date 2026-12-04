@@ -982,7 +982,7 @@ async function showMarket() {
       '<strong class="market-price">' + Number(product.price).toFixed(2) + ' AZN</strong>' +
       '<p class="market-shop">' + escapeHtml(shop.name || "BAZAR mağazası") + '</p>' +
       (product.description ? '<p class="market-description">' + escapeHtml(product.description) + '</p>' : '') +
-      '<button class="outline-btn market-save-product ' + (savedProductIds.has(product.id) ? 'saved' : '') + '" data-save-product="' + escapeAttr(product.id) + '">' + (savedProductIds.has(product.id) ? '★ Saxlanılıb' : '♡ Saxla') + '</button>' + '<button class="market-cart-add" data-cart-product="' + escapeAttr(product.id) + '">Səbətə əlavə et</button>' + '<button class="market-order" data-order-product="' + escapeAttr(product.id) + '">İndi sifariş et</button>' + (shop.owner_id ? '<button class="market-contact" data-shop-owner="' + escapeAttr(shop.owner_id) + '">Satıcıya yaz</button>' : '') +
+      '<button class="outline-btn market-save-product ' + (savedProductIds.has(product.id) ? 'saved' : '') + '" data-save-product="' + escapeAttr(product.id) + '">' + (savedProductIds.has(product.id) ? '★ Saxlanılıb' : '♡ Saxla') + '</button>' + '<button class="outline-btn market-review-product" data-review-product="' + escapeAttr(product.id) + '" data-review-name="' + escapeAttr(product.name) + '">⭐ Rəylər</button>' + '<button class="market-cart-add" data-cart-product="' + escapeAttr(product.id) + '">Səbətə əlavə et</button>' + '<button class="market-order" data-order-product="' + escapeAttr(product.id) + '">İndi sifariş et</button>' + (shop.owner_id ? '<button class="market-contact" data-shop-owner="' + escapeAttr(shop.owner_id) + '">Satıcıya yaz</button>' : '') +
       '</div></article>';
   }).join("");
   document.getElementById("marketSearch").addEventListener("input", event => {
@@ -1008,6 +1008,7 @@ async function showMarket() {
     button.classList.toggle("saved", !wasSaved);
     button.textContent = wasSaved ? "♡ Saxla" : "★ Saxlanılıb";
   }));
+  grid.querySelectorAll("[data-review-product]").forEach(button => button.addEventListener("click", () => showProductReviews(button.dataset.reviewProduct, button.dataset.reviewName).catch(error => notify("Rəyləri açmaq olmadı: " + error.message))));
   grid.querySelectorAll("[data-cart-product]").forEach(button => button.addEventListener("click", async () => { button.disabled = true; await addToCart(button.dataset.cartProduct); button.disabled = false; }));
   grid.querySelectorAll("[data-order-product]").forEach(button => button.addEventListener("click", () => placeProductOrder(button.dataset.orderProduct)));
   grid.querySelectorAll("[data-shop-owner]").forEach(button => button.addEventListener("click", () => {
@@ -1324,6 +1325,55 @@ async function showProfile() {
     else { message.textContent = "Profil məlumatların yadda saxlanıldı."; document.querySelector(".profile-summary h2").textContent = full_name; document.querySelector(".profile-summary p").textContent = "@" + (username || "istifadəçi"); document.querySelector(".profile-avatar").textContent = full_name.charAt(0).toUpperCase(); }
   });
 }
+async function showProductReviews(productId, productName) {
+  const supabase = await supabasePromise;
+  const { data: { session } } = await supabase.auth.getSession();
+  const content = document.querySelector(".content");
+  content.innerHTML = '<div class="profile-page"><div class="section-heading"><div><h2>Məhsul rəyləri</h2><p class="muted">' + escapeHtml(productName || "Məhsul") + '</p></div><button class="text-btn" id="reviewsBack">← Məhsullara qayıt</button></div><div id="productReviewsContent"><p class="muted">Rəylər yüklənir...</p></div></div>';
+  document.getElementById("reviewsBack").addEventListener("click", () => showMarket().catch(error => notify(error.message)));
+  const target = document.getElementById("productReviewsContent");
+  const { data: reviews, error } = await supabase.from("product_reviews").select("id,user_id,rating,comment,created_at").eq("product_id", productId).order("created_at", { ascending: false }).limit(100);
+  if (error) { target.textContent = "Rəyləri yükləmək olmadı: " + error.message; return; }
+  const userIds = [...new Set((reviews || []).map(review => review.user_id))];
+  let profiles = {};
+  if (userIds.length) {
+    const { data } = await supabase.from("profiles").select("id,full_name,username").in("id", userIds);
+    profiles = Object.fromEntries((data || []).map(profile => [profile.id, profile]));
+  }
+  const average = reviews?.length ? (reviews.reduce((sum, review) => sum + Number(review.rating), 0) / reviews.length).toFixed(1) : "—";
+  const ownReview = session ? (reviews || []).find(review => review.user_id === session.user.id) : null;
+  let canReview = false;
+  if (session) {
+    const { data: completedOrder } = await supabase.from("orders").select("id").eq("buyer_id", session.user.id).eq("product_id", productId).eq("status", "completed").limit(1);
+    canReview = !!completedOrder?.length;
+  }
+  const reviewCards = (reviews || []).map(review => {
+    const profile = profiles[review.user_id] || {};
+    const name = profile.full_name || (profile.username ? "@" + profile.username : "BAZAR istifadəçisi");
+    return '<article class="empty-card" style="margin-bottom:12px"><div><strong>' + escapeHtml(name) + '</strong><span style="float:right">' + "★".repeat(Number(review.rating)) + "☆".repeat(5 - Number(review.rating)) + '</span></div>' + (review.comment ? '<p>' + escapeHtml(review.comment) + '</p>' : '') + '<small class="muted">' + new Date(review.created_at).toLocaleDateString("az-AZ") + '</small></article>';
+  }).join("");
+  const form = canReview
+    ? '<form id="productReviewForm" class="profile-form"><h3>' + (ownReview ? 'Rəyini yenilə' : 'Məhsulu qiymətləndir') + '</h3><label>Qiymət<select id="reviewRating" required><option value="5">★★★★★ — Əla</option><option value="4">★★★★☆ — Yaxşı</option><option value="3">★★★☆☆ — Orta</option><option value="2">★★☆☆☆ — Zəif</option><option value="1">★☆☆☆☆ — Pis</option></select></label><label>Rəyin<textarea id="reviewComment" rows="3" maxlength="1000" placeholder="Məhsul haqqında fikrini yaz...">' + escapeHtml(ownReview?.comment || "") + '</textarea></label><button class="primary-btn" type="submit">' + (ownReview ? 'Rəyi yenilə' : 'Rəy göndər') + '</button></form>'
+    : '<p class="muted">' + (session ? 'Rəy yazmaq üçün sifarişin tamamlanmış olmalıdır.' : 'Rəy yazmaq üçün hesabına daxil ol.') + '</p>';
+  target.innerHTML = '<div class="empty-card"><strong>★ ' + average + ' / 5</strong><p class="muted">' + (reviews?.length || 0) + ' rəy</p></div>' + (reviewCards || '<div class="empty-card"><p>Bu məhsula hələ rəy yazılmayıb.</p></div>') + form;
+  if (canReview) {
+    const rating = document.getElementById("reviewRating");
+    if (ownReview) rating.value = String(ownReview.rating);
+    document.getElementById("productReviewForm").addEventListener("submit", async event => {
+      event.preventDefault();
+      const button = event.currentTarget.querySelector("button[type=submit]");
+      const payload = { product_id: productId, user_id: session.user.id, rating: Number(rating.value), comment: document.getElementById("reviewComment").value.trim() };
+      button.disabled = true; button.textContent = "Göndərilir...";
+      const result = ownReview
+        ? await supabase.from("product_reviews").update({ rating: payload.rating, comment: payload.comment }).eq("id", ownReview.id).eq("user_id", session.user.id)
+        : await supabase.from("product_reviews").insert(payload);
+      if (result.error) { button.disabled = false; button.textContent = ownReview ? "Rəyi yenilə" : "Rəy göndər"; notify("Rəy yadda saxlanmadı: " + result.error.message); return; }
+      notify("Rəyin yadda saxlanıldı.");
+      await showProductReviews(productId, productName);
+    });
+  }
+}
+
 async function showSavedProducts() {
   const supabase = await supabasePromise;
   const { data: { session } } = await supabase.auth.getSession();
