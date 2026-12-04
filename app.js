@@ -643,7 +643,7 @@ async function showSellerCabinet() {
   let productRows = [];
   if (shop.status === "approved") {
     const { data, error: productError } = await supabase.from("products")
-      .select("id,name,price,status,created_at").eq("shop_id", shop.id).order("created_at", { ascending: false });
+      .select("id,name,price,status,created_at,image_url,image_urls").eq("shop_id", shop.id).order("created_at", { ascending: false });
     if (productError) { notify("Məhsulları yükləmək olmadı: " + productError.message); return; }
     productRows = data || [];
   }
@@ -675,7 +675,10 @@ async function showSellerCabinet() {
         <label>Təsvir<textarea id="productDescription" rows="3" maxlength="1000" placeholder="Məhsul haqqında məlumat"></textarea></label>
         <button class="primary-btn" id="addProduct" type="submit">Məhsulu yoxlamaya göndər</button><p id="productMessage" class="profile-message" role="status"></p>
       </form></section>
-      <section class="seller-card"><h3>Məhsullarım</h3>${productRows.length ? productRows.map(p => `<div class="seller-product"><div><strong>${escapeHtml(p.name)}</strong><small>${Number(p.price).toFixed(2)} AZN</small></div><span class="seller-status ${p.status === "approved" ? "approved" : ""}">${p.status === "approved" ? "Aktiv" : p.status === "rejected" ? "Rədd edilib" : "Yoxlanılır"}</span></div>`).join("") : '<p class="muted">Hələ məhsul əlavə etməmisən.</p>'}</section>` : ""}
+      <section class="seller-card"><h3>Məhsullarım</h3>${productRows.length ? productRows.map(p => {
+        const urls = [...new Set([...(Array.isArray(p.image_urls) ? p.image_urls : []), p.image_url].filter(url => typeof url === "string" && /^https?:\\/\\//i.test(url)))].slice(0,5);
+        return `<div class="seller-product seller-product-manage"><div class="seller-product-main">${urls.length ? '<div class="seller-product-thumbs">' + urls.map(url => '<img src="' + escapeAttr(url) + '" alt="Məhsul şəkli">').join("") + '</div>' : '<div class="seller-product-no-image">Şəkil yoxdur</div>'}<div><strong>${escapeHtml(p.name)}</strong><small>${Number(p.price).toFixed(2)} AZN · ${urls.length} şəkil</small></div></div><div class="seller-product-tools"><span class="seller-status ${p.status === "approved" ? "approved" : ""}">${p.status === "approved" ? "Aktiv" : p.status === "rejected" ? "Rədd edilib" : "Yoxlanılır"}</span><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden data-product-image-input="${escapeAttr(p.id)}"><button type="button" class="outline-btn" data-product-image-replace="${escapeAttr(p.id)}">Şəkilləri dəyiş</button>${urls.length ? '<button type="button" class="outline-btn danger-btn" data-product-image-clear="' + escapeAttr(p.id) + '">Şəkilləri sil</button>' : ''}</div></div>`;
+      }).join("") : '<p class="muted">Hələ məhsul əlavə etməmisən.</p>'}</section>` : ""}
     </div>`;
   document.getElementById("sellerBack").addEventListener("click", () => location.reload());
   document.getElementById("shopBrandingForm").addEventListener("submit", async event => {
@@ -698,6 +701,41 @@ async function showSellerCabinet() {
       message.textContent = "Şəkilləri yadda saxlamaq olmadı: " + error.message;
       button.disabled = false; button.textContent = "Şəkilləri yadda saxla";
     }
+  });
+  document.querySelectorAll("[data-product-image-replace]").forEach(button => {
+    button.addEventListener("click", () => document.querySelector('[data-product-image-input="' + button.dataset.productImageReplace + '"]')?.click());
+  });
+  document.querySelectorAll("[data-product-image-input]").forEach(input => {
+    input.addEventListener("change", async () => {
+      const files = Array.from(input.files || []);
+      if (!files.length) return;
+      if (files.length > 5) { notify("Maksimum 5 şəkil seçə bilərsən."); input.value = ""; return; }
+      const productId = input.dataset.productImageInput;
+      const button = document.querySelector('[data-product-image-replace="' + productId + '"]');
+      if (button) { button.disabled = true; button.textContent = "Yüklənir..."; }
+      try {
+        const urls = [];
+        for (const file of files) urls.push(await uploadBazarMedia(supabase, user.id, file, "products"));
+        const { error: updateError } = await supabase.from("products").update({ image_url: urls[0] || null, image_urls: urls }).eq("id", productId).eq("shop_id", shop.id);
+        if (updateError) throw updateError;
+        notify("Məhsul şəkilləri yeniləndi.");
+        await showSellerCabinet();
+      } catch (error) {
+        notify("Şəkilləri yeniləmək olmadı: " + error.message);
+        if (button) { button.disabled = false; button.textContent = "Şəkilləri dəyiş"; }
+        input.value = "";
+      }
+    });
+  });
+  document.querySelectorAll("[data-product-image-clear]").forEach(button => {
+    button.addEventListener("click", async () => {
+      if (!confirm("Bu məhsulun bütün şəkillərini silmək istəyirsən?")) return;
+      button.disabled = true; button.textContent = "Silinir...";
+      const { error: updateError } = await supabase.from("products").update({ image_url: null, image_urls: [] }).eq("id", button.dataset.productImageClear).eq("shop_id", shop.id);
+      if (updateError) { notify("Şəkillər silinmədi: " + updateError.message); button.disabled = false; button.textContent = "Şəkilləri sil"; return; }
+      notify("Məhsul şəkilləri silindi.");
+      await showSellerCabinet();
+    });
   });
   const productImageInput = document.getElementById("productImageFile");
   if (productImageInput) productImageInput.addEventListener("change", () => {
