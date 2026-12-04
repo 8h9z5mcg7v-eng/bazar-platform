@@ -961,6 +961,16 @@ async function showMarket() {
     return;
   }
   const { data: { session: productSession } } = await supabase.auth.getSession();
+  const productIds = products.map(product => product.id);
+  const { data: reviewRows, error: reviewSummaryError } = await supabase.from("product_reviews").select("product_id,rating").in("product_id", productIds);
+  if (reviewSummaryError) notify("Reytinqləri yükləmək olmadı: " + reviewSummaryError.message);
+  const reviewStats = new Map();
+  (reviewRows || []).forEach(review => {
+    const current = reviewStats.get(review.product_id) || { total: 0, count: 0 };
+    current.total += Number(review.rating);
+    current.count += 1;
+    reviewStats.set(review.product_id, current);
+  });
   let savedProductIds = new Set();
   if (productSession) {
     const { data: savedRows, error: savedError } = await supabase.from("saved_products").select("product_id").eq("user_id", productSession.user.id);
@@ -981,6 +991,7 @@ async function showMarket() {
       '<h3>' + escapeHtml(product.name) + '</h3>' +
       '<strong class="market-price">' + Number(product.price).toFixed(2) + ' AZN</strong>' +
       '<p class="market-shop">' + escapeHtml(shop.name || "BAZAR mağazası") + '</p>' +
+      (reviewStats.has(product.id) ? '<p class="market-rating" aria-label="Orta qiymət ' + (reviewStats.get(product.id).total / reviewStats.get(product.id).count).toFixed(1) + ' bal, ' + reviewStats.get(product.id).count + ' rəy">★ ' + (reviewStats.get(product.id).total / reviewStats.get(product.id).count).toFixed(1) + ' · ' + reviewStats.get(product.id).count + ' rəy</p>' : '<p class="market-rating muted">Hələ rəy yoxdur</p>') +
       (product.description ? '<p class="market-description">' + escapeHtml(product.description) + '</p>' : '') +
       '<button class="outline-btn market-save-product ' + (savedProductIds.has(product.id) ? 'saved' : '') + '" data-save-product="' + escapeAttr(product.id) + '">' + (savedProductIds.has(product.id) ? '★ Saxlanılıb' : '♡ Saxla') + '</button>' + '<button class="outline-btn market-review-product" data-review-product="' + escapeAttr(product.id) + '" data-review-name="' + escapeAttr(product.name) + '">⭐ Rəylər</button>' + '<button class="market-cart-add" data-cart-product="' + escapeAttr(product.id) + '">Səbətə əlavə et</button>' + '<button class="market-order" data-order-product="' + escapeAttr(product.id) + '">İndi sifariş et</button>' + (shop.owner_id ? '<button class="market-contact" data-shop-owner="' + escapeAttr(shop.owner_id) + '">Satıcıya yaz</button>' : '') +
       '</div></article>';
