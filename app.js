@@ -2089,7 +2089,7 @@ function openDiscoverPostViewer(items, startIndex = 0) {
   viewer.setAttribute("role", "dialog");
   viewer.setAttribute("aria-modal", "true");
   viewer.setAttribute("aria-label", "Paylaşım");
-  viewer.innerHTML = '<header class="discover-viewer-header"><button type="button" class="discover-viewer-back" aria-label="Geri">‹</button><strong>Paylaşım</strong><span class="discover-viewer-count"></span></header><main class="discover-viewer-scroll"><article class="discover-viewer-post"><div class="discover-viewer-author"><span class="discover-viewer-avatar"></span><span class="discover-viewer-author-meta"><strong></strong><small></small></span><button type="button" class="discover-viewer-more" aria-label="Daha çox">•••</button></div><div class="discover-viewer-media-wrap"><img class="discover-viewer-media" alt=""></div><div class="discover-viewer-dots"></div><div class="discover-viewer-actions"><div><button type="button" class="discover-viewer-like" aria-label="Bəyən">♡</button><button type="button" class="discover-viewer-comment" aria-label="Şərh yaz">♧</button><button type="button" class="discover-viewer-share" aria-label="Paylaş">➤</button></div><button type="button" class="discover-viewer-save" aria-label="Yadda saxla">♧</button></div><div class="discover-viewer-likes"></div><div class="discover-viewer-caption"></div><button type="button" class="discover-viewer-comments-link">Bütün şərhlərə bax</button><div class="discover-viewer-comments" hidden></div><form class="discover-viewer-comment-form"><input name="comment" maxlength="1000" placeholder="Şərh əlavə et..." required><button type="submit">Paylaş</button></form><small class="discover-viewer-date"></small></article></main>';
+  viewer.innerHTML = '<header class="discover-viewer-header"><button type="button" class="discover-viewer-back" aria-label="Geri">‹</button><strong>Kəşf et</strong><span class="discover-viewer-count"></span></header><main class="discover-viewer-scroll"><article class="discover-viewer-post"><div class="discover-viewer-media-wrap"><img class="discover-viewer-media" alt=""></div><div class="discover-viewer-overlay"><div class="discover-viewer-author"><span class="discover-viewer-avatar"></span><span class="discover-viewer-author-meta"><strong></strong><small></small></span><button type="button" class="discover-viewer-more" aria-label="Daha çox">•••</button></div><div class="discover-viewer-caption"></div><div class="discover-viewer-likes"></div><div class="discover-viewer-actions"><div><button type="button" class="discover-viewer-like" aria-label="Bəyən">♡</button><button type="button" class="discover-viewer-comment" aria-label="Şərh yaz">♧</button><button type="button" class="discover-viewer-share" aria-label="Paylaş">➤</button></div><button type="button" class="discover-viewer-save" aria-label="Yadda saxla">♧</button></div><button type="button" class="discover-viewer-comments-link">Şərhlərə bax</button><div class="discover-viewer-comments" hidden></div><form class="discover-viewer-comment-form"><input name="comment" maxlength="1000" placeholder="Şərh əlavə et..." required><button type="submit">Paylaş</button></form><small class="discover-viewer-date"></small></div></article></main>';
   document.body.appendChild(viewer);
   const scroll=viewer.querySelector(".discover-viewer-scroll");
   const img=viewer.querySelector(".discover-viewer-media");
@@ -2099,24 +2099,31 @@ function openDiscoverPostViewer(items, startIndex = 0) {
   const comments=viewer.querySelector(".discover-viewer-comments");
   const commentForm=viewer.querySelector(".discover-viewer-comment-form");
   let activePost=null;
-  let swipeStart=null;
+  let touchStart=null;
   const close=()=>{viewer.remove();document.removeEventListener("keydown",onKey);};
-  const move=direction=>{if(posts.length<2)return;current=(current+direction+posts.length)%posts.length;render();};
+  const move=direction=>{
+    if(posts.length<2)return;
+    const next=(current+direction+posts.length)%posts.length;
+    const post=viewer.querySelector(".discover-viewer-post");
+    post.classList.remove("swipe-in-up","swipe-in-down");
+    post.classList.add(direction>0?"swipe-out-up":"swipe-out-down");
+    window.setTimeout(()=>{current=next;render();post.classList.remove("swipe-out-up","swipe-out-down");post.classList.add(direction>0?"swipe-in-up":"swipe-in-down");window.setTimeout(()=>post.classList.remove("swipe-in-up","swipe-in-down"),260);},110);
+  };
   const onKey=event=>{if(event.key==="Escape")close();if(event.key==="ArrowUp")move(1);if(event.key==="ArrowDown")move(-1);};
   document.addEventListener("keydown",onKey);
   back.addEventListener("click",close);
   viewer.addEventListener("click",event=>{if(event.target===viewer)close();});
-  viewer.addEventListener("pointerdown",event=>{
-    if(event.pointerType!=="touch")return;
-    swipeStart={x:event.clientX,y:event.clientY,id:event.pointerId};
+  viewer.addEventListener("touchstart",event=>{
+    const t=event.changedTouches?.[0];if(!t)return;
+    if(event.target.closest("button,input,textarea,select,[contenteditable='true']")){touchStart=null;return;}
+    touchStart={x:t.clientX,y:t.clientY};
   },{passive:true});
-  viewer.addEventListener("pointerup",event=>{
-    if(!swipeStart||event.pointerId!==swipeStart.id)return;
-    const dx=event.clientX-swipeStart.x,dy=event.clientY-swipeStart.y;
-    swipeStart=null;
-    if(Math.abs(dy)>45&&Math.abs(dy)>Math.abs(dx)*1.1)move(dy<0?1:-1);
+  viewer.addEventListener("touchend",event=>{
+    const t=event.changedTouches?.[0];if(!t||!touchStart)return;
+    const dx=t.clientX-touchStart.x,dy=t.clientY-touchStart.y;touchStart=null;
+    if(Math.abs(dy)>40&&Math.abs(dy)>Math.abs(dx)*1.05)move(dy<0?1:-1);
   },{passive:true});
-  viewer.addEventListener("pointercancel",()=>{swipeStart=null;},{passive:true});
+  viewer.addEventListener("touchcancel",()=>{touchStart=null;},{passive:true});
   async function refreshEngagement(post) {
     const supabase=await supabasePromise;
     const [{count:likeCount},{count:commentCount},{data:{session}}]=await Promise.all([
