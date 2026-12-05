@@ -1108,7 +1108,7 @@ async function showOrders(focusOrderId = null) {
   document.getElementById("ordersBack").addEventListener("click", () => location.reload());
 
   const { data: buyerOrders, error: buyerError } = await supabase.from("orders")
-    .select("id,product_id,quantity,total,status,created_at,recipient_name,recipient_phone,delivery_city,delivery_address,delivery_note,products(name,shops(name))")
+    .select("id,product_id,quantity,total,status,created_at,recipient_name,recipient_phone,delivery_city,delivery_address,delivery_note,tracking_code,estimated_delivery_date,dispatch_note,products(name,shops(name))")
     .eq("buyer_id", session.user.id).order("created_at", { ascending: false }).limit(100);
   if (buyerError) { document.getElementById("ordersContent").textContent = "Sifarişlər yüklənmədi: " + buyerError.message; return; }
 
@@ -1122,7 +1122,7 @@ async function showOrders(focusOrderId = null) {
     const productIds = (products || []).map(product => product.id);
     if (productIds.length) {
       const { data, error } = await supabase.from("orders")
-        .select("id,buyer_id,product_id,quantity,total,status,created_at,recipient_name,recipient_phone,delivery_city,delivery_address,delivery_note,products(name)")
+        .select("id,buyer_id,product_id,quantity,total,status,created_at,recipient_name,recipient_phone,delivery_city,delivery_address,delivery_note,tracking_code,estimated_delivery_date,dispatch_note,products(name)")
         .in("product_id", productIds).order("created_at", { ascending: false }).limit(100);
       if (error) { document.getElementById("ordersContent").textContent = "Mağazaya gələn sifarişlər yüklənmədi: " + error.message; return; }
       sellerOrders = data || [];
@@ -1145,7 +1145,7 @@ async function showOrders(focusOrderId = null) {
   }
 
   const buyerMarkup = (buyerOrders || []).length ? (buyerOrders || []).map(order =>
-    '<article class="order-card" data-order-card="' + escapeAttr(order.id) + '"><div class="order-card-main"><div><strong>' + escapeHtml(order.products?.name || "Məhsul") + '</strong><small>' + escapeHtml(order.products?.shops?.name || "BAZAR mağazası") + ' · ' + new Date(order.created_at).toLocaleDateString("az-AZ") + '</small></div><span class="order-status">' + escapeHtml(({pending:"Gözləyir",confirmed:"Təsdiqləndi",shipped:"Göndərildi",completed:"Tamamlandı",cancelled:"Ləğv edildi"}[order.status] || order.status)) + '</span></div><div class="order-card-bottom"><span>' + order.quantity + ' ədəd</span><strong>' + Number(order.total).toFixed(2) + ' AZN</strong></div><p class="order-delivery-info">Çatdırılma: ' + escapeHtml(order.recipient_name) + ' · ' + escapeHtml(order.recipient_phone) + '<br>' + escapeHtml(order.delivery_city) + ', ' + escapeHtml(order.delivery_address) + (order.delivery_note ? '<br>Qeyd: ' + escapeHtml(order.delivery_note) : '') + '</p>' + renderOrderStatusTimeline(order.id, historyByOrder) + (order.status === "shipped" ? '<button class="primary-btn" data-confirm-received="' + escapeAttr(order.id) + '">Məhsulu təhvil aldım</button>' : '') + '</article>'
+    '<article class="order-card" data-order-card="' + escapeAttr(order.id) + '"><div class="order-card-main"><div><strong>' + escapeHtml(order.products?.name || "Məhsul") + '</strong><small>' + escapeHtml(order.products?.shops?.name || "BAZAR mağazası") + ' · ' + new Date(order.created_at).toLocaleDateString("az-AZ") + '</small></div><span class="order-status">' + escapeHtml(({pending:"Gözləyir",confirmed:"Təsdiqləndi",shipped:"Göndərildi",completed:"Tamamlandı",cancelled:"Ləğv edildi"}[order.status] || order.status)) + '</span></div><div class="order-card-bottom"><span>' + order.quantity + ' ədəd</span><strong>' + Number(order.total).toFixed(2) + ' AZN</strong></div><p class="order-delivery-info">Çatdırılma: ' + escapeHtml(order.recipient_name) + ' · ' + escapeHtml(order.recipient_phone) + '<br>' + escapeHtml(order.delivery_city) + ', ' + escapeHtml(order.delivery_address) + (order.delivery_note ? '<br>Qeyd: ' + escapeHtml(order.delivery_note) : '') + (order.tracking_code ? '<br><strong>İzləmə kodu:</strong> ' + escapeHtml(order.tracking_code) : '') + (order.estimated_delivery_date ? '<br><strong>Təxmini çatdırılma:</strong> ' + new Date(order.estimated_delivery_date + 'T00:00:00').toLocaleDateString("az-AZ") : '') + (order.dispatch_note ? '<br><strong>Satıcının qeydi:</strong> ' + escapeHtml(order.dispatch_note) : '') + '</p>' + renderOrderStatusTimeline(order.id, historyByOrder) + (order.status === "shipped" ? '<button class="primary-btn" data-confirm-received="' + escapeAttr(order.id) + '">Məhsulu təhvil aldım</button>' : '') + '</article>'
   ).join("") : '<div class="empty-card"><h3>Hələ sifarişin yoxdur</h3><p>Mağazalar bölməsindən məhsul seçib sifariş verə bilərsən.</p></div>';
 
   const sellerMarkup = sellerOrders.length ? sellerOrders.map(order => {
@@ -1155,7 +1155,9 @@ async function showOrders(focusOrderId = null) {
       ({pending:"Yeni",confirmed:"Təsdiqləndi",shipped:"Göndərildi",completed:"Tamamlandı",cancelled:"Ləğv edildi"}[status]) + '</option>'
     ).join("");
     const statusLocked = !(nextStatuses[order.status] || []).length;
-    return '<article class="order-card" data-order-card="' + escapeAttr(order.id) + '"><div class="order-card-main"><div><strong>' + escapeHtml(order.products?.name || "Məhsul") + '</strong><small>Sifariş: ' + escapeHtml(order.recipient_name) + ' · ' + new Date(order.created_at).toLocaleDateString("az-AZ") + '</small></div><strong>' + Number(order.total).toFixed(2) + ' AZN</strong></div><div class="order-card-bottom"><span>' + order.quantity + ' ədəd</span><label class="order-select-label">Status <select data-order-status="' + order.id + '"' + (statusLocked ? " disabled" : "") + '>' + options + '</select></label></div><p class="order-delivery-info">Telefon: ' + escapeHtml(order.recipient_phone) + '<br>Ünvan: ' + escapeHtml(order.delivery_city) + ', ' + escapeHtml(order.delivery_address) + (order.delivery_note ? '<br>Qeyd: ' + escapeHtml(order.delivery_note) : '') + '</p>' + renderOrderStatusTimeline(order.id, historyByOrder) + '</article>';
+    return '<article class="order-card" data-order-card="' + escapeAttr(order.id) + '"><div class="order-card-main"><div><strong>' + escapeHtml(order.products?.name || "Məhsul") + '</strong><small>Sifariş: ' + escapeHtml(order.recipient_name) + ' · ' + new Date(order.created_at).toLocaleDateString("az-AZ") + '</small></div><strong>' + Number(order.total).toFixed(2) + ' AZN</strong></div><div class="order-card-bottom"><span>' + order.quantity + ' ədəd</span><label class="order-select-label">Status <select data-order-status="' + order.id + '"' + (statusLocked ? " disabled" : "") + '>' + options + '</select></label></div><p class="order-delivery-info">Telefon: ' + escapeHtml(order.recipient_phone) + '<br>Ünvan: ' + escapeHtml(order.delivery_city) + ', ' + escapeHtml(order.delivery_address) + (order.delivery_note ? '<br>Qeyd: ' + escapeHtml(order.delivery_note) : '') + '</p>' +
+      (["confirmed","shipped"].includes(order.status) ? '<form class="order-tracking-form" data-order-tracking="' + escapeAttr(order.id) + '"><strong>Çatdırılma məlumatı</strong><label>İzləmə kodu<input name="tracking_code" maxlength="40" value="' + escapeAttr(order.tracking_code || '') + '" placeholder="Məs: BZ-12345"></label><label>Təxmini çatdırılma tarixi<input name="estimated_delivery_date" type="date" value="' + escapeAttr(order.estimated_delivery_date || '') + '"></label><label>Satıcı qeydi<textarea name="dispatch_note" maxlength="300" rows="2" placeholder="Çatdırılma barədə əlavə məlumat">' + escapeHtml(order.dispatch_note || '') + '</textarea></label><button class="outline-btn" type="submit">Çatdırılma məlumatını yadda saxla</button></form>' : '') +
+      renderOrderStatusTimeline(order.id, historyByOrder) + '</article>';
   }).join("") : '<div class="empty-card"><h3>Mağazana sifariş gəlməyib</h3><p>Alıcılar məhsullarını sifariş etdikdə burada görünəcək.</p></div>';
 
   document.getElementById("ordersContent").innerHTML =
@@ -1173,6 +1175,23 @@ async function showOrders(focusOrderId = null) {
     select.disabled = false;
     if (error) { notify("Status dəyişdirilmədi: " + error.message); select.value = oldValue; }
     else { notify("Sifariş statusu yeniləndi."); await showOrders(select.dataset.orderStatus); }
+  }));
+  document.querySelectorAll("[data-order-tracking]").forEach(form => form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const values = new FormData(form);
+    const payload = {
+      p_order_id: form.dataset.orderTracking,
+      p_tracking_code: String(values.get("tracking_code") || "").trim() || null,
+      p_estimated_delivery_date: String(values.get("estimated_delivery_date") || "").trim() || null,
+      p_dispatch_note: String(values.get("dispatch_note") || "").trim() || null
+    };
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true;
+    const { error } = await supabase.rpc("update_bazar_order_tracking", payload);
+    button.disabled = false;
+    if (error) { notify("Çatdırılma məlumatı yadda saxlanmadı: " + error.message); return; }
+    notify("Çatdırılma məlumatı yeniləndi.");
+    await showOrders(form.dataset.orderTracking);
   }));
   document.querySelectorAll("[data-confirm-received]").forEach(button => button.addEventListener("click", async () => {
     if (!confirm("Məhsulu təhvil aldığını təsdiqləyirsən? Bu təsdiqdən sonra sifariş tamamlanacaq.")) return;
