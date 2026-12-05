@@ -2410,12 +2410,59 @@ async function showDiscover(focusPersonId = null, append = false) {
       '<section class="discover-social-section"><div class="discover-subheading"><strong>Mağazalar</strong><span>Seçilmiş mağazalar</span></div><div class="discover-store-row">' + (storeCards || '<p class="muted">Hələ mağaza yoxdur.</p>') + '</div></section>' +
       '<div class="discover-post-heading"><strong>Kəşf et</strong><span>Paylaşımlar</span></div><div class="discover-post-grid" id="discoverPostGrid">' + (cards || '<div class="empty-card"><h3>Hələ paylaşım yoxdur</h3><p>Yeni paylaşımlar burada görünəcək.</p></div>') + '</div></div>';
     document.getElementById("discoverBack").addEventListener("click", () => showHome());
-    document.getElementById("discoverSearch").addEventListener("input", event => {
+    let discoverSearchRequest = 0;
+    const bindDiscoverResultClicks = () => {
+      content.querySelectorAll("[data-discover-profile]:not([data-search-bound])").forEach(button => {
+        button.dataset.searchBound = "1";
+        button.addEventListener("click", () => showPublicProfile(button.dataset.discoverProfile).catch(error => notify("Profil açıla bilmədi: " + error.message)));
+      });
+      content.querySelectorAll("[data-discover-shop]:not([data-search-bound])").forEach(button => {
+        button.dataset.searchBound = "1";
+        button.addEventListener("click", () => {
+          const shop = (shops || []).find(item => item.id === button.dataset.discoverShop);
+          if (shop?.owner_id) showPublicProfile(shop.owner_id);
+          else showMarketShop(button.dataset.discoverShop).catch(error => notify("Mağaza açıla bilmədi: " + error.message));
+        });
+      });
+    };
+    bindDiscoverResultClicks();
+    document.getElementById("discoverSearch").addEventListener("input", async event => {
       const term = event.target.value.trim().toLowerCase();
+      const requestId = ++discoverSearchRequest;
       content.querySelectorAll(".discover-post-tile, .discover-story, .discover-store").forEach(tile => {
         tile.hidden = !(tile.dataset.discoverSearch || "").includes(term);
       });
-      content.querySelectorAll(".discover-search-empty").forEach(node => node.remove());
+      content.querySelectorAll(".discover-search-empty, .discover-remote-results").forEach(node => node.remove());
+      if (term.length >= 2) {
+        const safeTerm = term.replace(/[,%()]/g, " ").replace(/\s+/g, " ").trim();
+        const pattern = "%" + safeTerm + "%";
+        const [profileResult, shopResult] = await Promise.all([
+          supabase.from("profiles").select("id,full_name,username,avatar_url,bio")
+            .or("full_name.ilike." + pattern + ",username.ilike." + pattern).limit(12),
+          supabase.from("shops").select("id,name,logo_url,description,owner_id")
+            .eq("status", "approved").or("name.ilike." + pattern + ",description.ilike." + pattern).limit(12)
+        ]);
+        if (requestId !== discoverSearchRequest || !content.querySelector("#discoverSearch")) return;
+        if (profileResult.error) console.warn("Discover profile search failed:", profileResult.error);
+        if (shopResult.error) console.warn("Discover shop search failed:", shopResult.error);
+        const profileResults = (profileResult.data || []).filter(profile =>
+          !content.querySelector('[data-discover-profile="' + CSS.escape(profile.id) + '"]'));
+        const shopResults = (shopResult.data || []).filter(shop =>
+          !content.querySelector('[data-discover-shop="' + CSS.escape(shop.id) + '"]'));
+        const profileHtml = profileResults.map(profile =>
+          '<button class="discover-story discover-remote-results" type="button" data-discover-profile="' + escapeAttr(profile.id) + '" data-discover-search="' + escapeAttr(((profile.full_name || "") + " " + (profile.username || "")).toLowerCase()) + '"><span class="discover-story-ring"><span class="discover-story-avatar">' +
+          (profile.avatar_url ? '<img src="' + escapeAttr(profile.avatar_url) + '" alt="">' : escapeHtml((profile.full_name || profile.username || "B").slice(0,1))) +
+          '</span></span><span>' + escapeHtml(profile.full_name || profile.username || "İstifadəçi") + '</span></button>'
+        ).join("");
+        const shopHtml = shopResults.map(shop =>
+          '<button class="discover-store discover-remote-results" type="button" data-discover-shop="' + escapeAttr(shop.id) + '" data-discover-search="' + escapeAttr(((shop.name || "") + " " + (shop.description || "")).toLowerCase()) + '"><span class="discover-store-logo">' +
+          (shop.logo_url ? '<img src="' + escapeAttr(shop.logo_url) + '" alt="">' : "▦") +
+          '</span><span><strong>' + escapeHtml(shop.name || "Mağaza") + '</strong><small>' + escapeHtml((shop.description || "Mağaza").slice(0,54)) + '</small></span></button>'
+        ).join("");
+        if (profileHtml) content.querySelector(".discover-story-row")?.insertAdjacentHTML("beforeend", profileHtml);
+        if (shopHtml) content.querySelector(".discover-store-row")?.insertAdjacentHTML("beforeend", shopHtml);
+        bindDiscoverResultClicks();
+      }
       [[".discover-story-row", ".discover-story"], [".discover-store-row", ".discover-store"], [".discover-post-grid", ".discover-post-tile"]].forEach(([containerSelector, itemSelector]) => {
         const container = content.querySelector(containerSelector);
         if (container && !container.querySelector(itemSelector + ":not([hidden])") && term) {
@@ -2426,8 +2473,6 @@ async function showDiscover(focusPersonId = null, append = false) {
         }
       });
     });
-    content.querySelectorAll("[data-discover-profile]").forEach(button => button.addEventListener("click", () => showPublicProfile(button.dataset.discoverProfile)));
-    content.querySelectorAll("[data-discover-shop]").forEach(button => button.addEventListener("click", () => { const shop = (shops || []).find(item => item.id === button.dataset.discoverShop); if (shop?.owner_id) showPublicProfile(shop.owner_id); else showMarketShop(button.dataset.discoverShop).catch(error => notify("Mağaza açıla bilmədi: " + error.message)); }));
   } else {
     content.querySelector(".discover-load-more")?.remove();
     content.querySelector("#discoverPostGrid")?.insertAdjacentHTML("beforeend", cards);
