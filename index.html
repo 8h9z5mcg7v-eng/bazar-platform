@@ -73,15 +73,7 @@
         <button class="story" data-view="market"><span class="story-circle gradient-five">♡</span><small>Gözəllik</small></button>
       </div>
       <div class="section-heading home-feed-heading"><div><span class="eyebrow">İCMADAN YENİLİKLƏR</span><h2>Sənin üçün seçilənlər</h2><p class="muted">Paylaşımlara bax, ilham al və fikrini bölüş</p></div><button class="text-btn" id="refreshButton">Yenilə ↻</button></div>
-      <div class="feed" id="feed">
-        <article class="post-card">
-          <div class="post-head"><div class="avatar">B</div><div><strong>BAZAR komandası</strong><small>Rəsmi paylaşım · İndi</small></div><span class="verified">✓</span></div>
-          <div class="post-art art-one"><span>YENİ KƏŞFLƏR</span><strong>Sevdiklərini<br>bir yerdə tap.</strong><small>BAZAR-da kəşf et · paylaş · al</small></div>
-          <div class="post-actions"><button class="like-btn">♡ <span>Bəyən</span></button><button>♧ <span>Şərh</span></button><button>↗ <span>Paylaş</span></button></div>
-          <p class="post-copy">BAZAR — alış-veriş və sosial paylaşımın yeni ünvanı.</p>
-        </article>
-        <div class="empty-card"><div class="empty-icon">✧</div><h3>Burada çox şey olacaq!</h3><p>Mağazalar və istifadəçilər paylaşım etdikcə yeniliklər bu lentdə görünəcək.</p></div>
-      </div>
+      <div class="feed" id="feed"><div class="feed-loading" role="status">Paylaşımlar yüklənir...</div></div>
     </section>
     <aside class="rightbar">
       <div class="right-card"><h3>Trend kateqoriyalar</h3><a href="#" data-view="market">Moda <span>→</span></a><a href="#" data-view="market">Elektronika <span>→</span></a><a href="#" data-view="market">Ev və yaşam <span>→</span></a><a href="#" data-view="market">Gözəllik <span>→</span></a><a href="#" data-view="market">Uşaq məhsulları <span>→</span></a></div>
@@ -90,6 +82,6 @@
     </aside>
   </main>
   <nav class="bottom-nav" aria-label="Əsas naviqasiya"><button class="bottom-nav-item active" data-view="feed" aria-label="Ana səhifə"><span class="bottom-nav-icon">⌂</span><small>Ana səhifə</small></button><button class="bottom-nav-item" data-view="discover" aria-label="Kəşf et"><span class="bottom-nav-icon">⌕</span><small>Kəşf et</small></button><button class="bottom-nav-item bottom-create" id="mobileShareButton" aria-label="Paylaşım yarat"><span class="bottom-nav-icon">＋</span><small>Paylaş</small></button><button class="bottom-nav-item" data-view="messages" aria-label="Mesajlar"><span class="bottom-nav-icon">✉</span><small>Mesajlar</small><span class="bottom-nav-badge" id="bottomUnreadCount" hidden>0</span></button><button class="bottom-nav-item" data-view="profile" aria-label="Profil"><span class="bottom-nav-icon">♙</span><small>Profil</small></button></nav><div class="toast" id="toast" role="status"></div>
-  <script type="module" src="app.js?v=20261205-homepicks"></script>
+  <script type="module" src="app.js?v=20261205-feedfix"></script>
 </body>
 </html>
