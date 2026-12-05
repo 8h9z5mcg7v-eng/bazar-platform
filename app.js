@@ -1314,7 +1314,7 @@ async function showPublicProfile(profileId) {
   const content=document.querySelector(".content");
   content.innerHTML='<div class="profile-page"><div class="section-heading"><h2>İstifadəçi profili</h2><button class="text-btn" id="publicProfileBack">← Kəşf et</button></div><div class="empty-card">Profil yüklənir...</div></div>';
   document.getElementById("publicProfileBack").addEventListener("click",()=>showDiscover());
-  const {data:profile,error}=await supabase.from("profiles").select("id,full_name,username,avatar_url,bio,role,created_at").eq("id",profileId).maybeSingle();
+  const {data:profile,error}=await supabase.from("profiles").select("id,full_name,username,avatar_url,bio").eq("id",profileId).maybeSingle();
   if(error||!profile){content.querySelector(".empty-card").textContent="Profil tapılmadı və ya göstərmək mümkün deyil.";return;}
   const [{count:followerCount,error:followerError},{count:followingCount,error:followingError},{data:posts,error:postsError}]=await Promise.all([
     supabase.from("follows").select("follower_id",{count:"exact",head:true}).eq("following_id",profileId),
@@ -1532,7 +1532,7 @@ async function showProfile() {
   if (!session) { openAuth("login"); return; }
   const user = session.user;
   let { data: profile, error } = await supabase.from("profiles")
-    .select("id,full_name,username,avatar_url,bio,role,created_at")
+    .select("id,full_name,username,avatar_url,bio,role")
     .eq("id", user.id).maybeSingle();
   if (error) { notify("Profil məlumatlarını yükləmək olmadı: " + error.message); return; }
   if (!profile) {
