@@ -2980,17 +2980,34 @@ async function showProfile() {
       .select("id,full_name,username,avatar_url,bio,role").eq("id", user.id).single());
     if (error) { notify(error.message); return; }
   }
-  const [{count:myFollowers},{count:myFollowing}] = await Promise.all([supabase.from("follows").select("follower_id",{count:"exact",head:true}).eq("following_id",user.id),supabase.from("follows").select("following_id",{count:"exact",head:true}).eq("follower_id",user.id)]);
+  const [{count:myFollowers},{count:myFollowing},{data:myPosts,error:myPostsError}] = await Promise.all([
+    supabase.from("follows").select("follower_id",{count:"exact",head:true}).eq("following_id",user.id),
+    supabase.from("follows").select("following_id",{count:"exact",head:true}).eq("follower_id",user.id),
+    supabase.from("posts").select("id,author_id,caption,media_url,created_at").eq("author_id",user.id).order("created_at",{ascending:false}).limit(120)
+  ]);
+  if(myPostsError) console.warn("Own profile posts failed:",myPostsError);
+  const ownPosts=myPosts||[];
+  const ownMediaItems=ownPosts.filter(post=>post.media_url&&(post.media_url.startsWith("https://")||post.media_url.startsWith("http://"))).map(post=>{
+    const mediaType=/\.(mp4|webm)(\?|$)/i.test(post.media_url)?"video":"image";
+    return {src:post.media_url,mediaType,alt:post.caption||"Paylaşım",postId:post.id,authorId:user.id,author:profile.username?"@"+profile.username:(profile.full_name||"BAZAR üzvü"),username:profile.username||"",avatar:profile.avatar_url||"",caption:post.caption||"",createdAt:post.created_at};
+  });
   const content = document.querySelector(".content");
   content.innerHTML = `
-    <div class="profile-page">
-      <div class="section-heading"><div><h2>Profilim</h2><p class="muted">BAZAR hesabını idarə et</p></div><button class="text-btn" id="backToFeed">← Ana səhifə</button></div>
-      <section class="profile-card">
-        <div class="profile-cover"></div>
-        <div class="profile-avatar">${profile.avatar_url?`<img src="${escapeAttr(profile.avatar_url)}" alt="Profil şəkli" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">`:(profile.full_name || user.email || "B").trim().charAt(0).toUpperCase()}</div>
-        <div class="profile-summary"><h2>${escapeHtml(profile.full_name || "Adını əlavə et")}</h2><p>@${escapeHtml(profile.username || "istifadəçi")}</p>${profile.phone_verified ? '<span class="seller-verified-badge">✓ Telefonu təsdiqlənib</span>' : '<span class="seller-unverified-badge">Telefon təsdiqlənməyib</span>'}<div class="profile-stats"><button type="button" class="profile-stat-link" data-own-follow-list="followers"><strong>${myFollowers||0}</strong> izləyici</button><button type="button" class="profile-stat-link" data-own-follow-list="following"><strong>${myFollowing||0}</strong> izlədiyi</button></div><span class="profile-role">${profile.role === "admin" ? "Administrator" : profile.role === "seller" ? "Satıcı" : "İstifadəçi"}</span></div>
-        <label class="outline-btn avatar-upload-label" for="profileAvatarInput">📷 Profil şəklini dəyiş<input id="profileAvatarInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden></label><button type="button" class="outline-btn" id="openSavedPosts">★ Yadda saxlanılan paylaşımlar</button><button type="button" class="outline-btn" id="openSavedProducts">♡ Seçilmiş məhsullar</button><button type="button" class="outline-btn" id="openBlockedUsers">Bloklanmış istifadəçilər</button>
-        <form id="profileForm" class="profile-form">
+    <div class="profile-page bazar-own-profile">
+      <div class="own-profile-topbar"><button type="button" id="profileCreatePost" aria-label="Yeni paylaşım">＋</button><strong>@${escapeHtml(profile.username || "istifadəçi")}</strong><button type="button" id="profileMenu" aria-label="Profil menyusu">☰</button></div>
+      <section class="profile-card own-profile-card">
+        <div class="own-profile-main">
+          <label class="profile-avatar own-profile-avatar" for="profileAvatarInput">${profile.avatar_url?`<img src="${escapeAttr(profile.avatar_url)}" alt="Profil şəkli">`:(profile.full_name || user.email || "B").trim().charAt(0).toUpperCase()}<input id="profileAvatarInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden></label>
+          <div class="profile-summary"><h2>${escapeHtml(profile.full_name || "Adını əlavə et")}</h2><div class="profile-stats own-profile-stats">
+            <span><strong>${ownPosts.length}</strong> paylaşım</span>
+            <button type="button" class="profile-stat-link" data-own-follow-list="followers"><strong>${myFollowers||0}</strong> izləyici</button>
+            <button type="button" class="profile-stat-link" data-own-follow-list="following"><strong>${myFollowing||0}</strong> izlədiklərin</button>
+          </div></div>
+        </div>
+        <div class="own-profile-bio"><strong>@${escapeHtml(profile.username || "istifadəçi")}</strong><p>${escapeHtml(profile.bio || "")}</p>${profile.phone_verified?'<span class="seller-verified-badge">✓ Təsdiqlənmiş hesab</span>':""}</div>
+        <div class="own-profile-actions"><button type="button" id="editProfileToggle">Profili redaktə et</button><button type="button" id="shareOwnProfile">Profili paylaş</button><button type="button" id="openBlockedUsers" aria-label="Bloklanmış istifadəçilər">♙</button></div>
+        <div class="own-profile-tools"><button type="button" id="openSavedPosts">Yadda saxlanılanlar</button><button type="button" id="openSavedProducts">Seçilmiş məhsullar</button></div>
+        <form id="profileForm" class="profile-form own-profile-form" hidden>        <form id="profileForm" class="profile-form">
           <label>Ad və soyad<input id="profileName" maxlength="80" required value="${escapeAttr(profile.full_name || "")}" placeholder="Ad və soyad"></label>
           <label>İstifadəçi adı<input id="profileUsername" maxlength="30" value="${escapeAttr(profile.username || "")}" placeholder="məs: vuqar123"></label>
           <label>Haqqımda<textarea id="profileBio" maxlength="300" rows="4" placeholder="Özün haqqında qısa məlumat yaz...">${escapeHtml(profile.bio || "")}</textarea></label>
@@ -3007,8 +3024,22 @@ async function showProfile() {
           <p id="profileMessage" class="profile-message" role="status"></p>
         </form>
       </section>
+      <nav class="own-profile-tabs" aria-label="Profil paylaşımları"><button type="button" class="active" data-own-tab="all" aria-label="Bütün paylaşımlar">▦</button><button type="button" data-own-tab="videos" aria-label="Videolar">▷</button><button type="button" data-own-tab="saved" aria-label="Yadda saxlanılanlar">♧</button><button type="button" data-own-tab="tagged" aria-label="Qeyd edildiyim paylaşımlar">♙</button></nav>
+      <div class="own-profile-grid" id="ownProfileGrid">${ownMediaItems.length?ownMediaItems.map((item,index)=>'<button type="button" class="own-profile-tile" data-own-post-index="'+index+'">'+(item.mediaType==="video"?'<video src="'+escapeAttr(item.src)+'" muted playsinline preload="metadata"></video>':'<img src="'+escapeAttr(item.src)+'" alt="'+escapeAttr(item.alt)+'" loading="lazy" decoding="async">')+(item.mediaType==="video"?'<span class="own-video-mark">▷</span>':"")+'</button>').join(""):'<div class="empty-card"><h3>Hələ paylaşım yoxdur</h3><p>Paylaşdığın şəkil və videolar burada görünəcək.</p></div>'}</div>
     </div>`;
-  document.getElementById("backToFeed").addEventListener("click", () => showHome());
+  document.getElementById("profileCreatePost").addEventListener("click",()=>showHome());
+  document.getElementById("profileMenu").addEventListener("click",()=>document.getElementById("openBlockedUsers")?.click());
+  document.getElementById("editProfileToggle").addEventListener("click",()=>{const form=document.getElementById("profileForm");form.hidden=!form.hidden;if(!form.hidden)form.scrollIntoView({behavior:"smooth",block:"start"});});
+  document.getElementById("shareOwnProfile").addEventListener("click",async()=>{const url=location.origin+location.pathname+"?profile="+encodeURIComponent(profile.username||user.id);try{if(navigator.share)await navigator.share({title:"BAZAR profili",text:profile.full_name||"BAZAR istifadəçisi",url});else{await navigator.clipboard.writeText(url);notify("Profil linki kopyalandı.");}}catch(error){if(error.name!=="AbortError")notify("Profil linkini paylaşmaq olmadı.");}});
+  content.querySelectorAll("[data-own-post-index]").forEach(tile=>tile.addEventListener("click",()=>openDiscoverPostViewer(ownMediaItems,Number(tile.dataset.ownPostIndex))));
+  content.querySelectorAll("[data-own-tab]").forEach(tab=>tab.addEventListener("click",()=>{
+    content.querySelectorAll("[data-own-tab]").forEach(item=>item.classList.toggle("active",item===tab));
+    const grid=document.getElementById("ownProfileGrid");
+    if(tab.dataset.ownTab==="all")grid.querySelectorAll(".own-profile-tile").forEach(tile=>tile.hidden=false);
+    else if(tab.dataset.ownTab==="videos")grid.querySelectorAll(".own-profile-tile").forEach((tile,index)=>tile.hidden=ownMediaItems[index]?.mediaType!=="video");
+    else {notify(tab.dataset.ownTab==="saved"?"Yadda saxlanılanlar düyməsindən aç.":"Etiketlənmiş paylaşımlar bölməsi hələ aktiv deyil.");tab.classList.remove("active");content.querySelector('[data-own-tab="all"]').classList.add("active");}
+  }));
+
   document.getElementById("openSavedPosts").addEventListener("click", () => showSavedPosts().catch(error => notify(error.message)));
   document.getElementById("openSavedProducts").addEventListener("click", () => showSavedProducts().catch(error => notify(error.message)));
   document.getElementById("openBlockedUsers").addEventListener("click", () => showBlockedUsers().catch(error => notify(error.message)));
