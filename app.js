@@ -3121,7 +3121,19 @@ document.getElementById("searchInput").addEventListener("keydown", async event =
   }
 });
 supabasePromise.then(supabase => {
-  renderSocialFeed();
+  renderSocialFeed().catch(error => {
+    console.error("Home feed startup failed:", error);
+    const feed = document.getElementById("feed");
+    if (feed) {
+      feed.innerHTML = '<div class="empty-card"><p>Paylaşımları yükləmək mümkün olmadı. İnternet bağlantısını yoxla.</p><button type="button" class="outline-btn" id="feedStartupRetry">Yenidən yoxla</button></div>';
+      feed.querySelector("#feedStartupRetry")?.addEventListener("click", () => {
+        renderSocialFeed().catch(retryError => {
+          console.error("Home feed retry failed:", retryError);
+          notify("Lent yüklənmədi: " + retryError.message);
+        });
+      });
+    }
+  });
   renderHomeHighlights();
   // INITIAL_SESSION supplies the restored session. Avoid a second concurrent
   // getSession() during startup, which can contend with the auth refresh lock.
