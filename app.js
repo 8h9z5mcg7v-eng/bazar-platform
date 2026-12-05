@@ -737,7 +737,7 @@ async function showSellerCabinet() {
       </form></section>
       <section class="seller-card"><h3>Məhsullarım</h3>${productRows.length ? productRows.map(p => {
         const urls = [...new Set([...(Array.isArray(p.image_urls) ? p.image_urls : []), p.image_url].filter(url => typeof url === "string" && (url.startsWith("https://") || url.startsWith("http://"))))].slice(0,5);
-        return `<div class="seller-product seller-product-manage"><div class="seller-product-main">${urls.length ? '<div class="seller-product-thumbs">' + urls.map(url => '<img src="' + escapeAttr(url) + '" alt="Məhsul şəkli">').join("") + '</div>' : '<div class="seller-product-no-image">Şəkil yoxdur</div>'}<div><strong>${escapeHtml(p.name)}</strong><small>${Number(p.price).toFixed(2)} AZN · Stok: ${p.stock === null ? "qeyd edilməyib" : Number(p.stock) + " ədəd"} · ${urls.length} şəkil</small>${p.stock === null ? '<span class="stock-alert">Stok qeyd edilməyib</span>' : p.stock === 0 ? '<span class="stock-alert">Stok bitib</span>' : p.stock <= 5 ? '<span class="stock-alert">Stok azalır</span>' : ''}</div></div><div class="seller-product-tools"><span class="seller-status ${p.status === "approved" ? "approved" : ""}">${p.status === "approved" ? "Aktiv" : p.status === "rejected" ? "Rədd edilib" : "Yoxlanılır"}</span><button type="button" class="outline-btn" data-product-edit-toggle="${escapeAttr(p.id)}">Məlumatları redaktə et</button><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden data-product-image-input="${escapeAttr(p.id)}"><button type="button" class="outline-btn" data-product-image-replace="${escapeAttr(p.id)}">Şəkilləri dəyiş</button>${urls.length ? '<button type="button" class="outline-btn danger-btn" data-product-image-clear="' + escapeAttr(p.id) + '">Şəkilləri sil</button>' : ''}</div><form class="seller-product-edit-form" data-product-edit-form="${escapeAttr(p.id)}" hidden><label>Məhsulun adı<input name="name" maxlength="120" required value="${escapeAttr(p.name)}"></label><label>Qiymət (AZN)<input name="price" type="number" min="0.01" max="100000000" step="0.01" required value="${Number(p.price)}"></label><label>Stok (ədəd)<input name="stock" type="number" min="0" max="1000000" step="1" required value="${p.stock === null ? "" : Number(p.stock)}" placeholder="Miqdarı daxil et"></label><label>Kateqoriya<select name="category"><option value="">Kateqoriya seç</option>${["Geyim və moda","Elektronika","Telefon və aksesuar","Ev və məişət","Gözəllik və sağlamlıq","Uşaq və oyuncaq","İdman və istirahət","Ərzaq","Avtomobil","Kitab və dəftərxana","Zərgərlik","Digər"].map(category => '<option value="' + escapeAttr(category) + '"' + (p.category === category ? " selected" : "") + '>' + escapeHtml(category) + '</option>').join("")}</select></label><label>Təsvir<textarea name="description" rows="3" maxlength="1000">${escapeHtml(p.description || "")}</textarea></label><button type="submit" class="primary-btn">Dəyişiklikləri yadda saxla</button><button type="button" class="outline-btn" data-product-edit-cancel="${escapeAttr(p.id)}">Ləğv et</button><p class="profile-message" role="status"></p></form></div>`;
+        return `<div class="seller-product seller-product-manage"><div class="seller-product-main">${urls.length ? '<div class="seller-product-thumbs">' + urls.map(url => '<img src="' + escapeAttr(url) + '" alt="Məhsul şəkli">').join("") + '</div>' : '<div class="seller-product-no-image">Şəkil yoxdur</div>'}<div><strong>${escapeHtml(p.name)}</strong><small>${Number(p.price).toFixed(2)} AZN · Stok: ${p.stock === null ? "qeyd edilməyib" : Number(p.stock) + " ədəd"} · ${urls.length} şəkil</small>${p.stock === null ? '<span class="stock-alert">Stok qeyd edilməyib</span>' : p.stock === 0 ? '<span class="stock-alert">Stok bitib</span>' : p.stock <= 5 ? '<span class="stock-alert">Stok azalır</span>' : ''}</div></div><div class="seller-product-tools"><span class="seller-status ${p.status === "approved" ? "approved" : ""}">${p.status === "approved" ? "Aktiv" : p.status === "rejected" ? "Rədd edilib" : "Yoxlanılır"}</span><button type="button" class="outline-btn" data-product-edit-toggle="${escapeAttr(p.id)}">Məlumatları redaktə et</button><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden data-product-image-input="${escapeAttr(p.id)}"><button type="button" class="outline-btn" data-product-image-replace="${escapeAttr(p.id)}">Şəkilləri dəyiş</button>${urls.length ? '<button type="button" class="outline-btn danger-btn" data-product-image-clear="' + escapeAttr(p.id) + '">Şəkilləri sil</button>' : ''}</div><form class="seller-stock-form" data-product-stock-form="${escapeAttr(p.id)}"><label>Stok (ədəd)<input name="stock" type="number" min="0" max="1000000" step="1" required value="${p.stock === null ? "" : Number(p.stock)}" placeholder="Miqdarı daxil et"></label><button type="submit" class="outline-btn">Stoku yenilə</button><p class="profile-message" role="status"></p></form><form class="seller-product-edit-form" data-product-edit-form="${escapeAttr(p.id)}" hidden><label>Məhsulun adı<input name="name" maxlength="120" required value="${escapeAttr(p.name)}"></label><label>Qiymət (AZN)<input name="price" type="number" min="0.01" max="100000000" step="0.01" required value="${Number(p.price)}"></label><label>Kateqoriya<select name="category"><option value="">Kateqoriya seç</option>${["Geyim və moda","Elektronika","Telefon və aksesuar","Ev və məişət","Gözəllik və sağlamlıq","Uşaq və oyuncaq","İdman və istirahət","Ərzaq","Avtomobil","Kitab və dəftərxana","Zərgərlik","Digər"].map(category => '<option value="' + escapeAttr(category) + '"' + (p.category === category ? " selected" : "") + '>' + escapeHtml(category) + '</option>').join("")}</select></label><label>Təsvir<textarea name="description" rows="3" maxlength="1000">${escapeHtml(p.description || "")}</textarea></label><button type="submit" class="primary-btn">Dəyişiklikləri yadda saxla</button><button type="button" class="outline-btn" data-product-edit-cancel="${escapeAttr(p.id)}">Ləğv et</button><p class="profile-message" role="status"></p></form></div>`;
       }).join("") : '<p class="muted">Hələ məhsul əlavə etməmisən.</p>'}</section>` : ""}
     </div>`;
   document.getElementById("sellerBack").addEventListener("click", () => location.reload());
@@ -762,6 +762,20 @@ async function showSellerCabinet() {
       button.disabled = false; button.textContent = "Şəkilləri yadda saxla";
     }
   });
+  document.querySelectorAll("[data-product-stock-form]").forEach(form => {
+    form.addEventListener("submit", async event => {
+      event.preventDefault();
+      const button = form.querySelector('button[type="submit"]');
+      const message = form.querySelector(".profile-message");
+      const stock = Number(new FormData(form).get("stock"));
+      if (!Number.isInteger(stock) || stock < 0 || stock > 1000000) { message.textContent = "Stok 0–1 000 000 arası tam ədəd olmalıdır."; return; }
+      button.disabled = true; button.textContent = "Yadda saxlanılır...";
+      const { error } = await supabase.rpc("update_bazar_product_stock", { p_product_id: form.dataset.productStockForm, p_stock: stock });
+      if (error) { message.textContent = "Stok yenilənmədi: " + error.message; button.disabled = false; button.textContent = "Stoku yenilə"; return; }
+      notify("Məhsul stoku yeniləndi.");
+      await showSellerCabinet();
+    });
+  });
   document.querySelectorAll("[data-product-edit-toggle]").forEach(button => {
     button.addEventListener("click", () => {
       const form = document.querySelector('[data-product-edit-form="' + button.dataset.productEditToggle + '"]');
@@ -784,8 +798,7 @@ async function showSellerCabinet() {
       const price = Number(values.get("price"));
       const category = String(values.get("category") || "").trim();
       const description = String(values.get("description") || "").trim();
-      const stock = Number(values.get("stock"));
-      if (name.length < 2 || name.length > 120 || !Number.isFinite(price) || price <= 0 || price > 100000000 || !Number.isInteger(stock) || stock < 0 || stock > 1000000 || description.length > 1000) {
+      if (name.length < 2 || name.length > 120 || !Number.isFinite(price) || price <= 0 || price > 100000000 || description.length > 1000) {
         message.textContent = "Məlumatları düzgün daxil et.";
         return;
       }
@@ -804,9 +817,7 @@ async function showSellerCabinet() {
         button.textContent = "Dəyişiklikləri yadda saxla";
         return;
       }
-      const { error: stockError } = await supabase.rpc("update_bazar_product_stock", { p_product_id: form.dataset.productEditForm, p_stock: stock });
-      if (stockError) { message.textContent = "Məhsul məlumatı yeniləndi, stok saxlanmadı: " + stockError.message; button.disabled = false; button.textContent = "Dəyişiklikləri yadda saxla"; return; }
-      notify("Məlumatlar və stok yeniləndi; məhsul yenidən yoxlamaya göndərildi.");
+      notify("Məhsul məlumatları yeniləndi və yenidən yoxlamaya göndərildi.");
       await showSellerCabinet();
     });
   });
