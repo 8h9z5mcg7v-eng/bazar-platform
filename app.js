@@ -1284,8 +1284,8 @@ async function showMarketShop(shopId) {
     });
   }
   const { data: { session } } = await supabase.auth.getSession();
-  const { data: shopReviews, error: shopReviewsError } = await supabase.from("shop_reviews")
-    .select("id,user_id,rating,comment,created_at").eq("shop_id", shopId).order("created_at", { ascending: false }).limit(100);
+  const shopReviewQuery = supabase.from("shop_reviews").select(session ? "id,user_id,rating,comment,created_at" : "id,rating,comment,created_at").eq("shop_id", shopId).order("created_at", { ascending: false }).limit(100);
+  const { data: shopReviews, error: shopReviewsError } = await shopReviewQuery;
   if (shopReviewsError) notify("Satıcı reytinqi yüklənmədi: " + shopReviewsError.message);
   const sellerAverage = shopReviews?.length ? (shopReviews.reduce((sum, review) => sum + Number(review.rating), 0) / shopReviews.length).toFixed(1) : "—";
   const ownShopReview = session ? (shopReviews || []).find(review => review.user_id === session.user.id) : null;
