@@ -1773,7 +1773,7 @@ async function showConversation(conversationId) {
   else if(!messages?.length) history.innerHTML='<p class="muted chat-empty">Söhbət başladı. İlk mesajı sən göndər.</p>';
   else {
     const rendered = await Promise.all(messages.map(async m => {
-      const match = m.body.match(/^\\[\\[BAZAR_IMAGE:([^\\]]+)\\]\\](?:\\n([\\s\\S]*))?$/);
+      const match = m.body.match(/^\[\[BAZAR_IMAGE:([^\]]+)\]\](?:\n([\s\S]*))?$/);
       let media = "", body = m.body;
       if (match) {
         body = match[2] || "";
@@ -1808,7 +1808,7 @@ async function showConversation(conversationId) {
         const path=conversationId+"/"+session.user.id+"/"+Date.now()+"-"+Math.random().toString(36).slice(2,10)+"."+allowed[file.type];
         const {error:uploadError}=await supabase.storage.from("bazar-chat-media").upload(path,file,{cacheControl:"3600",upsert:false,contentType:file.type});
         if(uploadError) throw uploadError;
-        messageBody="[[BAZAR_IMAGE:"+path+"]]" +(body?"\\n"+body:"");
+        messageBody="[[BAZAR_IMAGE:"+path+"]]" +(body?"\n"+body:"");
       }
       const result=await supabase.from("messages").insert({conversation_id:conversationId,sender_id:session.user.id,body:messageBody});
       if(result.error) throw result.error;
