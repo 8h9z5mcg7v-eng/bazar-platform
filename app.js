@@ -540,8 +540,8 @@ async function renderSocialFeed(mode = socialFeedMode) {
   if (!feed) return;
   feed.innerHTML = '<div class="feed-loading" role="status">Paylaşımlar yüklənir...</div>';
   const supabase = await supabasePromise;
-  const userResult = await supabase.auth.getUser();
-  const currentUser = userResult.data?.user;
+  const sessionResult = await supabase.auth.getSession();
+  const currentUser = sessionResult.data?.session?.user || null;
   let followedUserIds = new Set();
   let followedShopIds = new Set();
   let followedShopOwnerIds = new Set();
@@ -563,7 +563,7 @@ async function renderSocialFeed(mode = socialFeedMode) {
   }
   const followedAuthorIds = new Set([...followedUserIds, ...followedShopOwnerIds]);
   const { data: posts, error } = await supabase.from("posts")
-    .select("id,author_id,caption,media_url,created_at,moderation_status").order("created_at", { ascending: false }).limit(60);
+    .select("id,author_id,caption,media_url,created_at,moderation_status").order("created_at", { ascending: false }).limit(20);
   if (error) { feed.innerHTML = '<div class="empty-card"><p>Lent yüklənmədi. Bir az sonra yenilə.</p></div>'; return; }
   let displayPosts = posts || [];
   if (mode === "following") displayPosts = displayPosts.filter(post => followedAuthorIds.has(post.author_id));
@@ -582,19 +582,28 @@ async function renderSocialFeed(mode = socialFeedMode) {
     return;
   }
   let savedIds = new Set();
-  if (currentUser) {
-    const { data: savedRows } = await supabase.from("saved_posts").select("post_id").eq("user_id", currentUser.id);
-    savedIds = new Set((savedRows || []).map(row => row.post_id));
-  }
   const ids = [...new Set(displayPosts.map(p => p.author_id))];
-  const { data: profiles } = await supabase.from("profiles").select("id,full_name,username").in("id", ids);
-  const profileMap = Object.fromEntries((profiles || []).map(p => [p.id,p]));
-  const cards = await Promise.all(displayPosts.map(async post => {
-    const [{ count: likeCount }, { count: commentCount }, likedResult] = await Promise.all([
-      supabase.from("likes").select("post_id", {count:"exact",head:true}).eq("post_id",post.id),
-      supabase.from("comments").select("id", {count:"exact",head:true}).eq("post_id",post.id),
-      currentUser ? supabase.from("likes").select("post_id").eq("post_id",post.id).eq("user_id",currentUser.id).maybeSingle() : Promise.resolve({data:null})
-    ]);
+  const postIds = displayPosts.map(post => post.id);
+  const [savedResult, profilesResult, likesResult, commentsResult] = await Promise.all([
+    currentUser ? supabase.from("saved_posts").select("post_id").eq("user_id", currentUser.id).in("post_id", postIds) : Promise.resolve({data:[]}),
+    supabase.from("profiles").select("id,full_name,username").in("id", ids),
+    supabase.from("likes").select("post_id,user_id").in("post_id", postIds),
+    supabase.from("comments").select("post_id").in("post_id", postIds)
+  ]);
+  savedIds = new Set((savedResult.data || []).map(row => row.post_id));
+  const profileMap = Object.fromEntries((profilesResult.data || []).map(p => [p.id,p]));
+  const likeCounts = new Map();
+  const likedPostIds = new Set();
+  (likesResult.data || []).forEach(row => {
+    likeCounts.set(row.post_id, (likeCounts.get(row.post_id) || 0) + 1);
+    if (currentUser && row.user_id === currentUser.id) likedPostIds.add(row.post_id);
+  });
+  const commentCounts = new Map();
+  (commentsResult.data || []).forEach(row => commentCounts.set(row.post_id, (commentCounts.get(row.post_id) || 0) + 1));
+  const cards = displayPosts.map(post => {
+    const likeCount = likeCounts.get(post.id) || 0;
+    const commentCount = commentCounts.get(post.id) || 0;
+    const liked = likedPostIds.has(post.id);
     const profile = profileMap[post.author_id] || {};
     const name = profile.full_name || "BAZAR istifadəçisi";
     const avatar = name.trim().charAt(0).toUpperCase() || "B";
@@ -603,10 +612,10 @@ async function renderSocialFeed(mode = socialFeedMode) {
       <div class="post-head"><div class="avatar">${escapeHtml(avatar)}</div><div><strong>${escapeHtml(name)}</strong><small>${profile.username ? "@"+escapeHtml(profile.username)+" · " : ""}${new Date(post.created_at).toLocaleString("az-AZ")}</small></div>${followedAuthorIds.has(post.author_id) ? '<span class="followed-post-tag">İzlədiyin</span>' : ''}${post.moderation_status==="review"&&currentUser?.id===post.author_id?'<span class="moderation-review-tag">Yoxlama gedir</span>':''}</div>
       ${post.caption ? `<p class="post-copy live-caption">${escapeHtml(post.caption)}</p>` : ""}
       ${media}
-      <div class="post-actions"><button class="like-btn ${likedResult.data ? "liked" : ""}" data-like><span>${likedResult.data ? "♥" : "♡"}</span> <span>${likeCount || 0} bəyənmə</span></button><button data-comments>♧ <span>${commentCount || 0} şərh</span></button><button class="save-post-btn ${savedIds.has(post.id) ? "saved" : ""}" data-save-post>${savedIds.has(post.id) ? "★ Saxlanılıb" : "☆ Yadda saxla"}</button></div>
+      <div class="post-actions"><button class="like-btn ${liked ? "liked" : ""}" data-like><span>${liked ? "♥" : "♡"}</span> <span>${likeCount || 0} bəyənmə</span></button><button data-comments>♧ <span>${commentCount || 0} şərh</span></button><button class="save-post-btn ${savedIds.has(post.id) ? "saved" : ""}" data-save-post>${savedIds.has(post.id) ? "★ Saxlanılıb" : "☆ Yadda saxla"}</button></div>
       <div class="comment-area" hidden><div class="comment-list" id="comments-${post.id}"></div><form class="comment-form" data-comment-form><input name="comment" maxlength="1000" placeholder="Şərh yaz..." required><button type="submit">Göndər</button></form></div>
     </article>`;
-  }));
+  });
   feed.innerHTML = tabs + cards.join("");
   const targetParams = new URLSearchParams(window.location.search);
   const targetPostId = targetParams.get("paylasim");
