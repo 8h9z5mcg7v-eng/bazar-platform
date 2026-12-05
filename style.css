@@ -549,3 +549,10 @@
 @keyframes discoverSwipeOutDown{to{transform:translateY(100%);opacity:.7}}
 @keyframes discoverSwipeInUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
 @keyframes discoverSwipeInDown{from{transform:translateY(-100%)}to{transform:translateY(0)}}
+
+
+/* Explore feed image loading feedback */
+.discover-image-loading{position:absolute;z-index:2;left:50%;top:50%;width:34px;height:34px;margin:-17px 0 0 -17px;border:3px solid #ffffff55;border-top-color:#fff;border-radius:50%;animation:discoverImageSpin .75s linear infinite;pointer-events:none}
+.discover-image-loading.loaded{display:none}
+.discover-image-loading.failed{width:auto;height:auto;margin:0;left:50%;top:50%;transform:translate(-50%,-50%);border:0;border-radius:0;color:#fff;font-size:13px;animation:none}
+@keyframes discoverImageSpin{to{transform:rotate(360deg)}}
