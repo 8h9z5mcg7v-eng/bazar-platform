@@ -1053,7 +1053,7 @@ async function showAdminPanel() {
     supabase.from("user_report_events").select("id,report_id,actor_id,previous_status,new_status,created_at").order("created_at",{ascending:false}).limit(500),
     supabase.from("admin_decision_events").select("id,entity_type,entity_id,actor_id,previous_status,new_status,created_at").order("created_at",{ascending:false}).limit(50)
   ]);
-  if (shopsError || productsError || shopRisksError || productRisksError || reportsError || flaggedPostsError || flaggedCommentsError || accountFlagsError || orderIssuesError || orderIssueEventsError) {
+  if (shopsError || productsError || shopRisksError || productRisksError || reportsError || flaggedPostsError || flaggedCommentsError || accountFlagsError || orderIssuesError || orderIssueEventsError || reportEventsError || decisionEventsError) {
     target.innerHTML = '<div class="empty-card">Müraciətləri yükləmək olmadı: ' + escapeHtml((shopsError || productsError || shopRisksError || productRisksError || reportsError || flaggedPostsError || flaggedCommentsError || accountFlagsError || orderIssuesError || orderIssueEventsError || reportEventsError || decisionEventsError).message) + '</div>';
     return;
   }
