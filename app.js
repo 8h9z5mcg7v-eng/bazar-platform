@@ -1612,6 +1612,8 @@ async function showPublicProfile(profileId) {
   document.getElementById("publicProfileBack").addEventListener("click",()=>showDiscover());
   const {data:profile,error}=await supabase.from("profiles").select("id,full_name,username,avatar_url,bio").eq("id",profileId).maybeSingle();
   if(error||!profile){content.querySelector(".empty-card").textContent="Profil tapılmadı və ya göstərmək mümkün deyil.";return;}
+  const {data:ownBlock}=session?.user?await supabase.from("user_blocks").select("blocked_id").eq("blocker_id",session.user.id).eq("blocked_id",profileId).maybeSingle():{data:null};
+  const isBlockedByMe=!!ownBlock;
   const [{count:followerCount,error:followerError},{count:followingCount,error:followingError},{data:posts,error:postsError}]=await Promise.all([
     supabase.from("follows").select("follower_id",{count:"exact",head:true}).eq("following_id",profileId),
     supabase.from("follows").select("following_id",{count:"exact",head:true}).eq("follower_id",profileId),
@@ -1635,7 +1637,7 @@ async function showPublicProfile(profileId) {
     <section class="profile-card"><div class="profile-cover"></div><div class="profile-avatar">${profile.avatar_url?`<img src="${escapeAttr(profile.avatar_url)}" alt="Şəkil" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">`:escapeHtml(name.trim().charAt(0).toUpperCase()||"B")}</div>
     <div class="profile-summary"><h2>${escapeHtml(name)}</h2><p>@${escapeHtml(profile.username||"istifadəçi")}</p><span class="profile-role">${profile.role==="seller"?"Satıcı":"İstifadəçi"}</span><p>${escapeHtml(profile.bio||"")}</p>
     <div class="profile-stats"><span><strong>${posts?.length||0}</strong> paylaşım</span><button type="button" class="profile-stat-link" data-public-follow-list="followers"><strong>${followerCount||0}</strong> izləyici</button><button type="button" class="profile-stat-link" data-public-follow-list="following"><strong>${followingCount||0}</strong> izlədiyi</button></div>
-    ${session?.user?`<div class="profile-actions"><button class="follow-btn ${isFollowing?"following":""}" id="publicFollow">${isFollowing?"İzləyirsən":"İzlə"}</button><button class="message-btn" id="publicMessage">Mesaj yaz</button></div>`:'<p class="muted">İzləmək və mesaj yazmaq üçün daxil ol.</p>'}</div></section>
+    ${session?.user?(isBlockedByMe?`<div class="profile-actions"><button class="outline-btn" id="publicUnblock">Blokdan çıxar</button><button class="outline-btn" id="publicReport">Şikayət et</button></div>`:`<div class="profile-actions"><button class="follow-btn ${isFollowing?"following":""}" id="publicFollow">${isFollowing?"İzləyirsən":"İzlə"}</button><button class="message-btn" id="publicMessage">Mesaj yaz</button><button class="outline-btn" id="publicBlock">Blokla</button><button class="outline-btn" id="publicReport">Şikayət et</button></div>`):'<p class="muted">İzləmək və mesaj yazmaq üçün daxil ol.</p>'}</div></section>
     <h3>Paylaşımlar</h3><div class="public-posts">${postCards.length?postCards.join(""):'<div class="empty-card"><h3>Hələ paylaşım yoxdur</h3><p>Bu istifadəçinin paylaşımları burada görünəcək.</p></div>'}</div></div>`;
   document.getElementById("publicProfileBack").addEventListener("click",()=>showDiscover());
   content.querySelectorAll("[data-public-follow-list]").forEach(btn=>btn.addEventListener("click",()=>showFollowList(profileId,btn.dataset.publicFollowList)));
@@ -1646,6 +1648,35 @@ async function showPublicProfile(profileId) {
     if(result.error)notify("İzləmə əməliyyatı alınmadı: "+result.error.message);else await showPublicProfile(profileId);
   });
   document.getElementById("publicMessage")?.addEventListener("click",()=>openDirectMessage(profileId).catch(error=>notify(error.message)));
+  document.getElementById("publicBlock")?.addEventListener("click",async()=>{
+    if(!confirm("Bu istifadəçini bloklamaq istəyirsən? O, sənə mesaj yaza bilməyəcək və mövcud söhbət gizlədiləcək."))return;
+    const button=document.getElementById("publicBlock");button.disabled=true;
+    const {error:blockError}=await supabase.from("user_blocks").insert({blocker_id:session.user.id,blocked_id:profileId});
+    if(blockError){notify("İstifadəçi bloklanmadı: "+blockError.message);button.disabled=false;return;}
+    await supabase.from("follows").delete().eq("follower_id",session.user.id).eq("following_id",profileId);
+    notify("İstifadəçi bloklandı.");await showPublicProfile(profileId);
+  });
+  document.getElementById("publicUnblock")?.addEventListener("click",async()=>{
+    if(!confirm("Bu istifadəçini blokdan çıxarmaq istəyirsən?"))return;
+    const button=document.getElementById("publicUnblock");button.disabled=true;
+    const {error:unblockError}=await supabase.from("user_blocks").delete().eq("blocker_id",session.user.id).eq("blocked_id",profileId);
+    if(unblockError){notify("Blok götürülmədi: "+unblockError.message);button.disabled=false;return;}
+    notify("İstifadəçi blokdan çıxarıldı.");await showPublicProfile(profileId);
+  });
+  document.getElementById("publicReport")?.addEventListener("click",async()=>{
+    const categories=["Spam","Təhqir və təqib","Saxta hesab","Dələduzluq","Uyğunsuz məzmun","Digər"];
+    const choice=prompt("Şikayət səbəbini seç:\n1. Spam\n2. Təhqir və təqib\n3. Saxta hesab\n4. Dələduzluq\n5. Uyğunsuz məzmun\n6. Digər","1");
+    if(choice===null)return;
+    const categoryMap={"1":"spam","2":"harassment","3":"fake_account","4":"scam","5":"inappropriate_content","6":"other"};
+    const category=categoryMap[choice.trim()];
+    if(!category){notify("1-dən 6-ya qədər seçim et.");return;}
+    const details=prompt("Əlavə məlumat (istəyə bağlı, maksimum 1000 simvol):")||"";
+    if(details.length>1000){notify("Əlavə məlumat 1000 simvoldan çox olmamalıdır.");return;}
+    const button=document.getElementById("publicReport");button.disabled=true;
+    const {error:reportError}=await supabase.from("user_reports").insert({reporter_id:session.user.id,reported_user_id:profileId,category,details:details.trim()||null});
+    button.disabled=false;
+    if(reportError)notify("Şikayət göndərilmədi: "+reportError.message);else notify("Şikayətin administratora göndərildi. Təşəkkür edirik.");
+  });
   content.querySelectorAll("[data-like]").forEach(button=>button.addEventListener("click",async()=>{
     const postId=button.closest("[data-post-id]").dataset.postId;
     const {data:{session:activeSession}}=await supabase.auth.getSession();
