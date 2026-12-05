@@ -760,3 +760,8 @@
 .public-text-posts{padding:16px}
 .public-text-posts h3{font-size:15px}
 @media(max-width:520px){.bazar-public-profile{padding-bottom:92px}.bazar-public-profile .own-profile-card{padding-left:15px;padding-right:15px}}
+
+/* Profile media rendering performance */
+.own-profile-tile{content-visibility:auto;contain-intrinsic-size:180px 180px}
+.own-profile-tile img,.own-profile-tile video{background:#eef0f3}
+.own-profile-avatar img{display:block;object-fit:cover}
