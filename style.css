@@ -231,3 +231,8 @@
 .stock-alert{display:inline-block;margin-top:5px;padding:4px 7px;border-radius:7px;background:#fff1e8;color:#b54708;font-size:10px;font-weight:700}
 .cart-item-info .stock-label{margin:5px 0}
 .market-cart-add:disabled,.market-order:disabled,#checkoutCart:disabled{opacity:.45;cursor:not-allowed}
+
+.seller-stock-form{display:flex;align-items:end;gap:9px;flex-wrap:wrap;padding:10px 0;border-bottom:1px solid #edf0f3}
+.seller-stock-form label{display:grid;gap:5px;min-width:130px;color:#687586;font-size:11px}
+.seller-stock-form input{width:120px;max-width:100%;padding:9px 10px;border:1px solid #dfe4e9;border-radius:9px;background:#fff;color:#263342;font:inherit}
+.seller-stock-form .profile-message{flex-basis:100%;margin:0;font-size:11px}
