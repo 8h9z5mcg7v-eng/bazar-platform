@@ -304,3 +304,5 @@
 .risk-indicator{display:inline-flex;width:max-content;margin:5px 6px;padding:4px 9px;border-radius:999px;font-size:11px;font-weight:700}.risk-low{background:#e9f6ee;color:#246b40}.risk-medium{background:#fff3d8;color:#805710}.risk-high{background:#fde8e7;color:#9b2c25}.risk-reasons{display:block;color:var(--muted,#687386);font-size:12px;line-height:1.45;margin:4px 0 8px;overflow-wrap:anywhere}
 
 .risk-unchecked{background:#edf0f4;color:#566273}
+
+.phone-verification-card{border:1px solid var(--border,#dfe3e8);border-radius:14px;padding:14px;margin:14px 0;display:grid;gap:10px}.phone-verification-card h3{margin:0}.phone-verification-card label{display:grid;gap:6px}.phone-verification-card input{width:100%;min-width:0}.seller-verified-badge{display:inline-flex;align-items:center;gap:4px;width:max-content;margin:5px 0;padding:4px 9px;border-radius:999px;background:#e8f5ed;color:#216b3b;font-size:12px;font-weight:700}.seller-unverified-badge{display:inline-flex;width:max-content;margin:5px 0;padding:4px 9px;border-radius:999px;background:#edf0f4;color:#566273;font-size:12px}
