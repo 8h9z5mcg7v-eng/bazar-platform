@@ -673,3 +673,32 @@
 .like-btn.like-pop{animation:bazar-like-pop .24s ease}
 .like-btn.liked{color:#ed4956}
 @keyframes bazar-like-pop{0%{transform:scale(1)}45%{transform:scale(1.28)}100%{transform:scale(1)}}
+
+
+/* Discover: edge-to-edge Instagram-style explore */
+.discover-explore{width:100%;max-width:none;margin:0 auto;padding:0 0 84px}
+.discover-topbar{display:flex;align-items:center;gap:14px;padding:10px 16px 12px;position:sticky;top:0;z-index:12;background:var(--surface,#fff)}
+.discover-topbar .discover-search{flex:1;min-width:0;height:46px;margin:0;border:0;border-radius:28px;background:#eef0f3;padding:0 16px;gap:10px}
+.discover-topbar .discover-search span{font-size:23px;color:#697586}
+.discover-topbar .discover-search input{font-size:16px;background:transparent;color:#1e2937}
+.discover-topbar .discover-search input::placeholder{color:#8993a0}
+.discover-bookmark{width:34px;height:42px;flex:none;border:0;background:transparent;color:var(--text,#1e2937);font-size:32px;line-height:1;padding:0;cursor:pointer}
+.discover-post-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:2px;margin:0}
+.discover-post-tile{aspect-ratio:1/1;border-radius:0}
+.discover-post-overlay{opacity:1;justify-content:flex-end;padding:7px;background:linear-gradient(180deg,transparent 55%,rgba(0,0,0,.58));font-size:10px}
+.discover-post-overlay span:first-child{font-weight:800}
+.discover-post-overlay span:last-child{display:none}
+.discover-search-results[hidden]{display:none}
+.discover-search-results{padding:0 14px 10px}
+.discover-search-results .discover-social-section{margin:8px 0 14px}
+.discover-search-results .discover-subheading{margin-bottom:8px}
+.discover-search-results .discover-story-row,.discover-search-results .discover-store-row{padding-bottom:4px}
+.discover-search-more{display:block;margin:14px auto 20px;padding:11px 18px;border:1px solid #e4e8ed;border-radius:22px;background:#fff;color:#263445;font-weight:750}
+@media(max-width:520px){
+  .discover-explore{margin:0;padding-bottom:92px}
+  .discover-topbar{padding:9px 16px 11px}
+  .discover-topbar .discover-search{height:44px}
+  .discover-post-grid{gap:2px}
+  .discover-post-tile{aspect-ratio:1/1}
+  .discover-post-overlay{opacity:1;padding:5px}
+}
