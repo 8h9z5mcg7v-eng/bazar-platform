@@ -648,3 +648,13 @@
  .feed-loading{min-height:140px;border:0;border-radius:0}
  .empty-card{margin:0 13px;border-radius:12px}
 }
+
+
+/* Clickable Instagram-style account links */
+.post-head .profile-link-avatar{cursor:pointer}
+.post-head .post-author-link,.post-caption-author{display:inline-flex;flex-direction:column;align-items:flex-start;gap:2px;padding:0;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer}
+.post-head .post-author-link strong,.post-caption-author{font:inherit;font-weight:750;color:inherit}
+.post-head .post-author-link small{font:inherit;font-size:10px;color:#8a929d}
+.post-head .post-author-link:hover strong,.post-caption-author:hover{text-decoration:underline}
+.market-shop-card{cursor:pointer}
+.market-shop-card button{cursor:pointer}
