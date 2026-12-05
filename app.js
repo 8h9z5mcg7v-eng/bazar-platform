@@ -1755,7 +1755,7 @@ async function showConversation(conversationId) {
   const otherId=conversation.user_one_id===session.user.id?conversation.user_two_id:conversation.user_one_id;
   const [{data: person}, {data: initialMessages, error}] = await Promise.all([
     supabase.from("profiles").select("full_name,username").eq("id",otherId).maybeSingle(),
-    supabase.from("messages").select("id,sender_id,body,created_at,read_at").eq("conversation_id",conversationId).order("created_at",{ascending:true}).limit(200)
+    supabase.from("messages").select("id,sender_id,body,created_at,read_at,reply_to_id").eq("conversation_id",conversationId).order("created_at",{ascending:true}).limit(200)
   ]);
   if (!error) {
     const { error: readError } = await supabase.from("messages").update({read_at:new Date().toISOString()})
@@ -1763,10 +1763,16 @@ async function showConversation(conversationId) {
     if (readError) notify("Oxunma statusu yenilənmədi: "+readError.message);
   }
   const messages = initialMessages || [];
+  const replyIds = [...new Set(messages.map(message => message.reply_to_id).filter(Boolean))];
+  let replyMap = {};
+  if (replyIds.length) {
+    const {data: replyRows} = await supabase.from("messages").select("id,body,sender_id").in("id", replyIds);
+    replyMap = Object.fromEntries((replyRows || []).map(row => [row.id, row]));
+  }
   await refreshUnreadCount(session);
   const content=document.querySelector(".content");
   const name=person?.full_name||"BAZAR istifadəçisi";
-  content.innerHTML='<div class="messages-page"><div class="section-heading"><div><h2>'+escapeHtml(name)+'</h2><p class="muted">Şəxsi mesajlaşma</p></div><button class="text-btn" id="backMessages">← Mesajlar</button></div><div class="chat-box"><div class="chat-history" id="chatHistory"></div><form id="sendMessageForm" class="chat-compose"><textarea name="body" rows="2" maxlength="1000" placeholder="Mesajını yaz..."></textarea><div class="chat-attachment-row"><label class="chat-attach-label" for="chatImage">Şəkil əlavə et</label><input id="chatImage" name="image" type="file" accept="image/jpeg,image/png,image/webp" /><span class="muted">JPG, PNG, WEBP · maksimum 5 MB</span></div><div class="chat-audio-row"><button class="outline-btn" type="button" id="chatRecordAudio">🎙 Səs yaz</button><span id="chatAudioStatus" class="muted">Mikrofon yalnız düyməyə basanda aktivləşir.</span><audio id="chatAudioPreview" controls hidden></audio><button class="text-btn" type="button" id="chatClearAudio" hidden>Sil</button></div><button class="primary-btn" type="submit">Göndər</button></form></div></div>';
+  content.innerHTML='<div class="messages-page"><div class="section-heading"><div><h2>'+escapeHtml(name)+'</h2><p class="muted">Şəxsi mesajlaşma</p></div><button class="text-btn" id="backMessages">← Mesajlar</button></div><div class="chat-box"><input id="chatSearch" class="chat-search" type="search" placeholder="Mesajlarda axtar..." aria-label="Mesajlarda axtar" /><div id="chatSearchCount" class="muted chat-search-count"></div><div class="chat-history" id="chatHistory"></div><form id="sendMessageForm" class="chat-compose"><div id="chatReplyPreview" class="chat-reply-preview" hidden></div><textarea name="body" rows="2" maxlength="1000" placeholder="Mesajını yaz..."></textarea><div class="chat-attachment-row"><label class="chat-attach-label" for="chatImage">Şəkil əlavə et</label><input id="chatImage" name="image" type="file" accept="image/jpeg,image/png,image/webp" /><span class="muted">JPG, PNG, WEBP · maksimum 5 MB</span></div><div class="chat-audio-row"><button class="outline-btn" type="button" id="chatRecordAudio">🎙 Səs yaz</button><span id="chatAudioStatus" class="muted">Mikrofon yalnız düyməyə basanda aktivləşir.</span><audio id="chatAudioPreview" controls hidden></audio><button class="text-btn" type="button" id="chatClearAudio" hidden>Sil</button></div><button class="primary-btn" type="submit">Göndər</button></form></div></div>';
   document.getElementById("backMessages").addEventListener("click",showMessages);
   const history=document.getElementById("chatHistory");
   if(error) history.textContent="Mesajlar yüklənmədi: "+error.message;
@@ -1783,11 +1789,59 @@ async function showConversation(conversationId) {
         else if (!signedError && signed?.signedUrl) media = '<audio class="chat-audio-player" controls preload="metadata" src="' + escapeAttr(signed.signedUrl) + '">Brauzer audio oynatmağı dəstəkləmir.</audio>';
         else media = '<p class="muted">' + (match[1] === "IMAGE" ? "Şəkil" : "Səs") + ' açıla bilmədi.</p>';
       }
-      return '<div class="chat-bubble '+(m.sender_id===session.user.id?"mine":"")+'" data-message-id="'+escapeAttr(m.id)+'">'+media+(body?'<p>'+escapeHtml(body)+'</p>':"")+'<small>'+new Date(m.created_at).toLocaleString("az-AZ")+(m.sender_id===session.user.id?(m.read_at?" · Oxundu":" · Göndərildi"):"")+'</small></div>';
+      const replyRow = m.reply_to_id ? replyMap[m.reply_to_id] : null;
+      const replyBody = replyRow ? (replyRow.body.match(/^\[\[BAZAR_(IMAGE|AUDIO):[^\]]+\]\](?:\n([\s\S]*))?$/)?.[2] || replyRow.body) : "";
+      const replyHtml = replyRow ? '<div class="chat-quoted"><small>Cavab verilən mesaj</small><p>'+escapeHtml(replyBody.slice(0,180))+'</p></div>' : "";
+      const actionHtml = '<div class="chat-message-actions"><button type="button" class="text-btn chat-reply-btn" data-reply-id="'+escapeAttr(m.id)+'">Cavabla</button>'+(m.sender_id===session.user.id?'<button type="button" class="text-btn chat-delete-btn" data-delete-id="'+escapeAttr(m.id)+'">Sil</button>':"")+'</div>';
+      return '<div class="chat-bubble '+(m.sender_id===session.user.id?"mine":"")+'" data-message-id="'+escapeAttr(m.id)+'" data-search-text="'+escapeAttr((body+" "+replyBody).toLowerCase())+'">'+replyHtml+media+(body?'<p>'+escapeHtml(body)+'</p>':"")+actionHtml+'<small>'+new Date(m.created_at).toLocaleString("az-AZ")+(m.sender_id===session.user.id?(m.read_at?" · Oxundu":" · Göndərildi"):"")+'</small></div>';
     }));
     history.innerHTML=rendered.join("");
   }
   history.scrollTop=history.scrollHeight;
+  const searchInput = document.getElementById("chatSearch");
+  const searchCount = document.getElementById("chatSearchCount");
+  searchInput.addEventListener("input", () => {
+    const term = searchInput.value.trim().toLowerCase();
+    const bubbles = [...history.querySelectorAll(".chat-bubble")];
+    let visible = 0;
+    bubbles.forEach(bubble => {
+      const match = !term || bubble.dataset.searchText.includes(term);
+      bubble.hidden = !match;
+      if (match) visible++;
+    });
+    searchCount.textContent = term ? visible + " uyğun mesaj" : "";
+  });
+  let activeReplyId = null;
+  const replyPreview = document.getElementById("chatReplyPreview");
+  history.addEventListener("click", async event => {
+    const replyButton = event.target.closest("[data-reply-id]");
+    const deleteButton = event.target.closest("[data-delete-id]");
+    if (replyButton) {
+      activeReplyId = replyButton.dataset.replyId;
+      const target = messages.find(message => message.id === activeReplyId);
+      const targetBody = target?.body.match(/^\[\[BAZAR_(IMAGE|AUDIO):[^\]]+\]\](?:\n([\s\S]*))?$/)?.[2] || target?.body || "Media mesajı";
+      replyPreview.hidden = false;
+      replyPreview.innerHTML = '<span><strong>Cavab:</strong> '+escapeHtml(targetBody.slice(0,140))+'</span><button type="button" class="text-btn" id="cancelChatReply">Ləğv et</button>';
+      document.getElementById("cancelChatReply").addEventListener("click", () => { activeReplyId=null; replyPreview.hidden=true; replyPreview.textContent=""; });
+      messageInput.focus();
+      return;
+    }
+    if (deleteButton) {
+      const messageId = deleteButton.dataset.deleteId;
+      const target = messages.find(message => message.id === messageId);
+      if (!target || target.sender_id !== session.user.id || !confirm("Bu mesajı silmək istəyirsən?")) return;
+      deleteButton.disabled = true;
+      const {error:deleteError} = await supabase.from("messages").delete().eq("id",messageId).eq("sender_id",session.user.id);
+      if (deleteError) { notify("Mesaj silinmədi: "+deleteError.message); deleteButton.disabled=false; return; }
+      const mediaMatch = target.body.match(/^\[\[BAZAR_(IMAGE|AUDIO):([^\]]+)\]\]/);
+      if (mediaMatch) {
+        const bucket = mediaMatch[1] === "IMAGE" ? "bazar-chat-media" : "bazar-chat-audio";
+        const {error:storageError} = await supabase.storage.from(bucket).remove([mediaMatch[2]]);
+        if (storageError) notify("Mesaj silindi, amma media faylı təmizlənmədi.");
+      }
+      await showConversation(conversationId);
+    }
+  });
   const messageInput = document.querySelector("#sendMessageForm textarea");
   const recordButton = document.getElementById("chatRecordAudio");
   const audioStatus = document.getElementById("chatAudioStatus");
@@ -1903,8 +1957,9 @@ async function showConversation(conversationId) {
         if(uploadError) throw uploadError;
         messageBody="[[BAZAR_AUDIO:"+path+"]]" +(body?"\n"+body:"");
       }
-      const result=await supabase.from("messages").insert({conversation_id:conversationId,sender_id:session.user.id,body:messageBody});
+      const result=await supabase.from("messages").insert({conversation_id:conversationId,sender_id:session.user.id,body:messageBody,reply_to_id:activeReplyId});
       if(result.error) throw result.error;
+      activeReplyId = null;
       await showConversation(conversationId);
     } catch(error) { notify("Mesaj göndərilmədi: "+error.message); }
     finally { button.disabled=false; button.textContent="Göndər"; }
