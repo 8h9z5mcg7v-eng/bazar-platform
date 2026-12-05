@@ -2330,29 +2330,42 @@ let discoverPostOffset = 0;
 let discoverPostRows = [];
 let discoverPhotoItems = [];
 let discoverPhotoPostIds = [];
+let discoverProfileMap = {};
 async function showDiscover(focusPersonId = null, append = false) {
   const supabase = await supabasePromise;
-  const { data: { session } } = await supabase.auth.getSession();
   const content = document.querySelector(".content");
-  if (!append) { discoverPostOffset = 0; discoverPostRows = []; }
-  const { data: pageRows, error } = await supabase.from("posts")
+  if (!append) {
+    discoverPostOffset = 0;
+    discoverPostRows = [];
+    discoverProfileMap = {};
+    discoverPhotoItems = [];
+    discoverPhotoPostIds = [];
+  }
+
+  // Load the first post page and featured shops together; fetch only profiles
+  // needed for this page instead of re-querying every earlier author on paging.
+  const postsPromise = supabase.from("posts")
     .select("id,author_id,caption,media_url,created_at,moderation_status")
     .order("created_at", { ascending: false })
     .range(discoverPostOffset, discoverPostOffset + 59);
+  const shopsPromise = append ? Promise.resolve({ data: [], error: null }) : supabase.from("shops")
+    .select("id,name,logo_url,description,owner_id")
+    .eq("status", "approved").order("created_at", { ascending: false }).limit(12);
+  const [postsResult, shopsResult] = await Promise.all([postsPromise, shopsPromise]);
+  const { data: pageRows, error } = postsResult;
+  const { data: shops, error: shopsError } = shopsResult;
   if (error) { notify("Kəşf paylaşımları yüklənmədi: " + error.message); return; }
+  if (shopsError) notify("Mağazalar yüklənmədi: " + shopsError.message);
   discoverPostOffset += (pageRows || []).length;
   discoverPostRows = discoverPostRows.concat(pageRows || []);
   const rows = discoverPostRows;
-  const { data: shops, error: shopsError } = append ? { data: [], error: null } : await supabase.from("shops")
-    .select("id,name,logo_url,description,owner_id")
-    .eq("status", "approved").order("created_at", { ascending: false }).limit(12);
-  if (shopsError) notify("Mağazalar yüklənmədi: " + shopsError.message);
-  const authorIds = [...new Set([...rows.map(post => post.author_id), ...(shops || []).map(shop => shop.owner_id)].filter(Boolean))];
+  const authorIds = [...new Set([...(pageRows || []).map(post => post.author_id), ...(shops || []).map(shop => shop.owner_id)].filter(Boolean))];
   const { data: profiles, error: profileError } = authorIds.length
     ? await supabase.from("profiles").select("id,full_name,username,avatar_url,bio").in("id", authorIds)
     : { data: [], error: null };
   if (profileError) { notify("Profil məlumatları yüklənmədi: " + profileError.message); return; }
-  const profileMap = Object.fromEntries((profiles || []).map(profile => [profile.id, profile]));
+  (profiles || []).forEach(profile => { discoverProfileMap[profile.id] = profile; });
+  const profileMap = discoverProfileMap;
   const photoPosts = rows.filter(post => post.media_url && /^https?:\/\//i.test(post.media_url));
   discoverPhotoPostIds = photoPosts.map(post => post.id);
   discoverPhotoItems = photoPosts.map(post => {
@@ -2365,10 +2378,11 @@ async function showDiscover(focusPersonId = null, append = false) {
     const author = profile.username ? "@" + profile.username : (profile.full_name || "BAZAR üzvü");
     const caption = post.caption || "";
     const isDemo = (profile.bio || "").startsWith("DEMO HESAB");
+    const tileIndex = (append ? discoverPostRows.length - (pageRows || []).length : 0) + (append ? (pageRows || []).indexOf(post) : rows.indexOf(post));
     const media = post.media_url
       ? (/\.(mp4|webm)(\?|$)/i.test(post.media_url)
         ? '<video src="' + escapeAttr(post.media_url) + '" muted playsinline preload="metadata"></video>'
-        : '<img src="' + escapeAttr(post.media_url) + '" alt="' + escapeAttr(caption || "Paylaşım") + '" loading="lazy">')
+        : '<img src="' + escapeAttr(post.media_url) + '" alt="' + escapeAttr(caption || "Paylaşım") + '" loading="' + (tileIndex < 6 ? "eager" : "lazy") + '" decoding="async" ' + (tileIndex < 2 ? 'fetchpriority="high"' : '') + '>')
       : '<div class="discover-text-tile"><span>BAZAR</span><strong>' + escapeHtml(caption || "Yeni paylaşım") + '</strong></div>';
     return '<button type="button" class="discover-post-tile" data-discover-post="' + escapeAttr(post.id) + '" data-discover-search="' + escapeAttr((author + " " + caption).toLowerCase()) + '" aria-label="Paylaşımı aç">' +
       media + (isDemo ? '<span class="discover-demo-badge">DEMO</span>' : '') +
