@@ -2158,6 +2158,7 @@ async function showPublicProfile(profileId) {
       if(nextError)throw nextError;
       const nextItems=(nextPosts||[]).filter(post=>post.media_url&&(post.media_url.startsWith("https://")||post.media_url.startsWith("http://"))).map(post=>({src:post.media_url,mediaType:/\\.(mp4|webm)(\\?|$)/i.test(post.media_url)?"video":"image",alt:post.caption||"Paylaşım",postId:post.id,authorId:profileId,author:profile.username?"@"+profile.username:name,username:profile.username||"",avatar:profile.avatar_url||"",caption:post.caption||"",createdAt:post.created_at}));
       const grid=document.getElementById("publicProfileGrid");
+      if(nextItems.length)grid.querySelector(".empty-card")?.remove();
       const firstIndex=publicMediaItems.length;publicMediaItems.push(...nextItems);
       grid.insertAdjacentHTML("beforeend",nextItems.map((item,index)=>'<button type="button" class="own-profile-tile" data-public-post-index="'+(firstIndex+index)+'">'+(item.mediaType==="video"?'<video src="'+escapeAttr(item.src)+'" muted playsinline preload="none"></video><span class="own-video-mark">▷</span>':'<img src="'+escapeAttr(item.src)+'" alt="'+escapeAttr(item.alt)+'" loading="lazy" decoding="async">')+'</button>').join(""));
       grid.querySelectorAll('[data-public-post-index]').forEach(tile=>{if(!tile.dataset.bound){tile.dataset.bound="1";tile.addEventListener("click",()=>openDiscoverPostViewer(publicMediaItems,Number(tile.dataset.publicPostIndex)));}});
@@ -3087,6 +3088,7 @@ async function showProfile() {
       if(nextError)throw nextError;
       const nextItems=(nextPosts||[]).filter(post=>post.media_url&&(post.media_url.startsWith("https://")||post.media_url.startsWith("http://"))).map(post=>({src:post.media_url,mediaType:/\\.(mp4|webm)(\\?|$)/i.test(post.media_url)?"video":"image",alt:post.caption||"Paylaşım",postId:post.id,authorId:user.id,author:profile.username?"@"+profile.username:(profile.full_name||"BAZAR üzvü"),username:profile.username||"",avatar:profile.avatar_url||"",caption:post.caption||"",createdAt:post.created_at}));
       const grid=document.getElementById("ownProfileGrid");
+      if(nextItems.length)grid.querySelector(".empty-card")?.remove();
       const firstIndex=ownMediaItems.length;ownMediaItems.push(...nextItems);
       grid.insertAdjacentHTML("beforeend",nextItems.map((item,index)=>'<button type="button" class="own-profile-tile" data-own-post-index="'+(firstIndex+index)+'">'+(item.mediaType==="video"?'<video src="'+escapeAttr(item.src)+'" muted playsinline preload="none"></video><span class="own-video-mark">▷</span>':'<img src="'+escapeAttr(item.src)+'" alt="'+escapeAttr(item.alt)+'" loading="lazy" decoding="async">')+'</button>').join(""));
       grid.querySelectorAll('[data-own-post-index]').forEach(tile=>{if(!tile.dataset.bound){tile.dataset.bound="1";tile.addEventListener("click",()=>openDiscoverPostViewer(ownMediaItems,Number(tile.dataset.ownPostIndex)));}});
