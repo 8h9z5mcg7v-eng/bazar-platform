@@ -1044,7 +1044,7 @@ async function showAdminPanel() {
     supabase.from("products").select("id,shop_id,name,price,category,status,created_at").eq("status","pending").order("created_at",{ascending:true}),
     supabase.from("shop_risk_assessments").select("shop_id,risk_level,risk_reasons,checked_at"),
     supabase.from("product_risk_assessments").select("product_id,risk_level,risk_reasons,checked_at"),
-    supabase.from("user_reports").select("id,reporter_id,reported_user_id,category,details,status,created_at").order("created_at",{ascending:false}).limit(100),
+    supabase.from("user_reports").select("id,reporter_id,reported_user_id,category,details,status,created_at,target_type,target_id").order("created_at",{ascending:false}).limit(100),
     supabase.from("posts").select("id,author_id,caption,moderation_reason,moderation_status,created_at").in("moderation_status",["review","hidden"]).order("created_at",{ascending:false}).limit(100),
     supabase.from("comments").select("id,user_id,post_id,body,moderation_reason,moderation_status,created_at").in("moderation_status",["review","hidden"]).order("created_at",{ascending:false}).limit(100),
     supabase.from("user_account_flags").select("id,user_id,report_count,distinct_reporters,details,status,updated_at").order("updated_at",{ascending:false}).limit(100),
@@ -1075,7 +1075,21 @@ async function showAdminPanel() {
   const shopMarkup = (shops || []).length ? shops.map(s => '<article class="seller-product admin-request"><div><strong>' + escapeHtml(s.name) + '</strong>'+riskBadge(shopRiskMap[s.id])+'<small>' + escapeHtml(s.description || "Təsvir yoxdur") + ' · Sahib: ' + escapeHtml(ownerMap[s.owner_id] || "İstifadəçi") + '</small><small>' + new Date(s.created_at).toLocaleString("az-AZ") + '</small></div><div class="admin-actions"><button class="primary-btn" data-shop-approve="' + s.id + '">Təsdiqlə</button><button class="outline-btn" data-shop-reject="' + s.id + '">Rədd et</button></div></article>').join("") : '<p class="muted">Gözləyən mağaza müraciəti yoxdur.</p>';
   const productMarkup = (products || []).length ? products.map(p => '<article class="seller-product admin-request"><div><strong>' + escapeHtml(p.name) + '</strong>'+riskBadge(productRiskMap[p.id])+'<small>' + Number(p.price).toFixed(2) + ' AZN · ' + escapeHtml(p.category || "Kateqoriyasız") + ' · Mağaza: ' + escapeHtml(shopMap[p.shop_id] || "Mağaza") + '</small></div><div class="admin-actions"><button class="primary-btn" data-product-approve="' + p.id + '">Təsdiqlə</button><button class="outline-btn" data-product-reject="' + p.id + '">Rədd et</button></div></article>').join("") : '<p class="muted">Gözləyən məhsul yoxdur.</p>';
   const reportLabels={spam:"Spam",harassment:"Təhqir və təqib",fake_account:"Saxta hesab",scam:"Dələduzluq",inappropriate_content:"Uyğunsuz məzmun",other:"Digər"};
-  const reportMarkup=(reports||[]).length?reports.map(report=>'<article class="seller-product admin-request"><div><strong>'+escapeHtml(reportLabels[report.category]||report.category)+'</strong><small>Şikayət edən: '+escapeHtml(reportPeopleMap[report.reporter_id]||"İstifadəçi")+' · Şikayət edilən: '+escapeHtml(reportPeopleMap[report.reported_user_id]||"İstifadəçi")+'</small>'+(report.details?'<p>'+escapeHtml(report.details)+'</p>':'')+'<small>'+new Date(report.created_at).toLocaleString("az-AZ")+'</small></div><div class="admin-actions"><select data-report-status="'+escapeAttr(report.id)+'" data-previous="'+escapeAttr(report.status)+'"><option value="open" '+(report.status==="open"?"selected":"")+'>Yeni</option><option value="reviewing" '+(report.status==="reviewing"?"selected":"")+'>Baxılır</option><option value="resolved" '+(report.status==="resolved"?"selected":"")+'>Həll edildi</option><option value="dismissed" '+(report.status==="dismissed"?"selected":"")+'>Əsassız</option></select></div></article>').join(""):'<p class="muted">Şikayət yoxdur.</p>';
+  const reviewReportIds=[...new Set((reports||[]).filter(r=>r.target_type&&r.target_id).map(r=>r.target_id))];
+  const productReviewIds=(reports||[]).filter(r=>r.target_type==="product_review"&&r.target_id).map(r=>r.target_id);
+  const shopReviewIds=(reports||[]).filter(r=>r.target_type==="shop_review"&&r.target_id).map(r=>r.target_id);
+  const [{data:reportedProductReviews},{data:reportedShopReviews}]=await Promise.all([
+    productReviewIds.length?supabase.from("product_reviews").select("id,product_id,comment,moderation_status").in("id",productReviewIds):Promise.resolve({data:[]}),
+    shopReviewIds.length?supabase.from("shop_reviews").select("id,shop_id,comment,moderation_status").in("id",shopReviewIds):Promise.resolve({data:[]})
+  ]);
+  const reviewTargetMap=new Map();
+  (reportedProductReviews||[]).forEach(r=>reviewTargetMap.set(r.id,{type:"product_review",label:"Məhsul rəyi",body:r.comment,status:r.moderation_status}));
+  (reportedShopReviews||[]).forEach(r=>reviewTargetMap.set(r.id,{type:"shop_review",label:"Satıcı rəyi",body:r.comment,status:r.moderation_status}));
+  const reportMarkup=(reports||[]).length?reports.map(report=>{
+    const targetReview=report.target_id?reviewTargetMap.get(report.target_id):null;
+    const reviewAction=targetReview?'<div class="admin-actions"><span class="muted">'+(targetReview.status==="hidden"?"Rəy gizlədilib":"Rəy görünür")+'</span><button type="button" class="'+(targetReview.status==="hidden"?"primary-btn":"outline-btn")+'" data-review-moderate="'+escapeAttr(report.target_id)+'" data-review-moderate-type="'+escapeAttr(targetReview.type)+'" data-review-moderate-action="'+(targetReview.status==="hidden"?"restore":"hide")+'">'+(targetReview.status==="hidden"?"Rəyi yenidən göstər":"Rəyi gizlət")+'</button></div>':'';
+    return '<article class="seller-product admin-request"><div><strong>'+escapeHtml(reportLabels[report.category]||report.category)+'</strong><small>Şikayət edən: '+escapeHtml(reportPeopleMap[report.reporter_id]||"İstifadəçi")+' · Şikayət edilən: '+escapeHtml(reportPeopleMap[report.reported_user_id]||"İstifadəçi")+'</small>'+(targetReview?'<p><strong>'+escapeHtml(targetReview.label)+'</strong> · '+escapeHtml(targetReview.body||"Rəy mətni yoxdur")+'</p>':'')+(report.details?'<p>'+escapeHtml(report.details)+'</p>':'')+'<small>'+new Date(report.created_at).toLocaleString("az-AZ")+'</small></div>'+reviewAction+'<div class="admin-actions"><select data-report-status="'+escapeAttr(report.id)+'" data-previous="'+escapeAttr(report.status)+'"><option value="open" '+(report.status==="open"?"selected":"")+'>Yeni</option><option value="reviewing" '+(report.status==="reviewing"?"selected":"")+'>Baxılır</option><option value="resolved" '+(report.status==="resolved"?"selected":"")+'>Həll edildi</option><option value="dismissed" '+(report.status==="dismissed"?"selected":"")+'>Əsassız</option></select></div></article>';
+  }).join(""):'<p class="muted">Şikayət yoxdur.</p>';
   const orderIssueLabels={late_delivery:"Çatdırılma gecikir",not_received:"Məhsul çatmayıb",damaged:"Məhsul zədəlidir",wrong_item:"Yanlış məhsul gəlib",missing_item:"Məhsulun hissəsi çatışmır",other:"Digər problem"};
   const orderIssueStatusLabels={open:"Yeni",responded:"Satıcı cavab verib",resolved:"Həll edildi",rejected:"Rədd edildi"};
   const orderIssueEventsById={};
@@ -1119,6 +1133,26 @@ async function showAdminPanel() {
     select.disabled=false;
     if(updateError){notify("Müraciətin statusu dəyişmədi: "+updateError.message);select.value=previous;}
     else{select.dataset.previous=select.value;notify("Admin qərarı və tarixçə qeydə alındı.");await showAdminPanel();}
+  }));
+  target.querySelectorAll("[data-review-moderate]").forEach(button=>button.addEventListener("click",async()=>{
+    const table=button.dataset.reviewModerateType==="shop_review"?"shop_reviews":"product_reviews";
+    const hide=button.dataset.reviewModerateAction==="hide";
+    const reason=hide?(prompt("Rəyi gizlətmə səbəbini qeyd et (maksimum 500 simvol):")||"").trim():"";
+    if(hide&&!reason)return;
+    if(reason.length>500){notify("Səbəb 500 simvoldan çox olmamalıdır.");return;}
+    const {data:{session:adminSession}}=await supabase.auth.getSession();
+    if(!adminSession){openAuth("login");return;}
+    button.disabled=true;
+    const {error:moderationError}=await supabase.from(table).update({
+      moderation_status:hide?"hidden":"visible",
+      moderation_reason:hide?reason:null,
+      moderated_at:new Date().toISOString(),
+      moderated_by:adminSession.user.id
+    }).eq("id",button.dataset.reviewModerate);
+    button.disabled=false;
+    if(moderationError){notify("Rəyin statusu dəyişmədi: "+moderationError.message);return;}
+    notify(hide?"Rəy gizlədildi.":"Rəy yenidən görünür.");
+    await showAdminPanel();
   }));
   target.querySelectorAll("[data-report-status]").forEach(select=>select.addEventListener("change",async()=>{const previous=select.dataset.previous||"open";select.disabled=true;const {error:updateError}=await supabase.from("user_reports").update({status:select.value}).eq("id",select.dataset.reportStatus);select.disabled=false;if(updateError){notify("Şikayət statusu dəyişmədi: "+updateError.message);select.value=previous;}else{select.dataset.previous=select.value;notify("Şikayət statusu yeniləndi.");}}));
   target.querySelectorAll("[data-shop-approve],[data-shop-reject]").forEach(button => button.addEventListener("click", async () => {
@@ -1572,7 +1606,7 @@ async function showMarket() {
     const shopOwnerIds=[...new Set(shops.map(shop=>shop.owner_id).filter(Boolean))];
     const [{data:shopOwnerProfiles,error:shopOwnerProfilesError},{data:shopRatingRows,error:shopRatingRowsError},{data:trustRows,error:trustRowsError}]=await Promise.all([
       shopOwnerIds.length?supabase.from("profiles").select("id,phone_verified").in("id",shopOwnerIds):Promise.resolve({data:[],error:null}),
-      supabase.from("shop_reviews").select("shop_id,rating").in("shop_id",shops.map(shop=>shop.id)),
+      supabase.from("shop_reviews").select("shop_id,rating").eq("moderation_status","visible").in("shop_id",shops.map(shop=>shop.id)),
       supabase.from("shop_trust_stats").select("shop_id,completed_orders,dated_deliveries,on_time_rate,trust_score").in("shop_id",shops.map(shop=>shop.id))
     ]);
     if(shopOwnerProfilesError)notify("Satıcı təsdiqləri yüklənmədi: "+shopOwnerProfilesError.message);
@@ -1610,7 +1644,7 @@ async function showMarket() {
   }
   const { data: { session: productSession } } = await supabase.auth.getSession();
   const productIds = products.map(product => product.id);
-  const { data: reviewRows, error: reviewSummaryError } = await supabase.from("product_reviews").select("product_id,rating").in("product_id", productIds);
+  const { data: reviewRows, error: reviewSummaryError } = await supabase.from("product_reviews").select("product_id,rating").eq("moderation_status","visible").in("product_id", productIds);
   if (reviewSummaryError) notify("Reytinqləri yükləmək olmadı: " + reviewSummaryError.message);
   const reviewStats = new Map();
   (reviewRows || []).forEach(review => {
@@ -1704,7 +1738,7 @@ async function showMarketShop(shopId) {
   const productIds = (products || []).map(product => product.id);
   let reviewStats = new Map();
   if (productIds.length) {
-    const { data: reviews, error: reviewsError } = await supabase.from("product_reviews").select("product_id,rating").in("product_id", productIds);
+    const { data: reviews, error: reviewsError } = await supabase.from("product_reviews").select("product_id,rating").eq("moderation_status","visible").in("product_id", productIds);
     if (reviewsError) notify("Reytinqlər yüklənmədi: " + reviewsError.message);
     (reviews || []).forEach(review => {
       const item = reviewStats.get(review.product_id) || { total: 0, count: 0 };
@@ -1712,7 +1746,7 @@ async function showMarketShop(shopId) {
     });
   }
   const { data: { session } } = await supabase.auth.getSession();
-  const shopReviewQuery = supabase.from("shop_reviews").select("id,user_id,rating,comment,created_at").eq("shop_id", shopId).order("created_at", { ascending: false }).limit(100);
+  const shopReviewQuery = supabase.from("shop_reviews").select("id,user_id,rating,comment,created_at,moderation_status").eq("moderation_status","visible").eq("shop_id", shopId).order("created_at", { ascending: false }).limit(100);
   const { data: shopReviews, error: shopReviewsError } = await shopReviewQuery;
   if (shopReviewsError) notify("Satıcı reytinqi yüklənmədi: " + shopReviewsError.message);
   const shopReviewUserIds = [...new Set((shopReviews || []).map(review => review.user_id).filter(Boolean))];
@@ -2460,7 +2494,9 @@ async function submitReviewReport(reviewId, reviewType, reportedUserId, button) 
     reporter_id: session.user.id,
     reported_user_id: reportedUserId,
     category: "inappropriate_content",
-    details: marker + ". Səbəb: " + reason
+    details: marker + ". Səbəb: " + reason,
+    target_type: reviewType === "Satıcı" ? "shop_review" : "product_review",
+    target_id: reviewId
   });
   button.disabled = false;
   if (error) notify("Rəy şikayəti göndərilmədi: " + error.message);
@@ -2480,7 +2516,7 @@ async function showProductReviews(productId, productName) {
   content.innerHTML = '<div class="profile-page"><div class="section-heading"><div><h2>Məhsul rəyləri</h2><p class="muted">' + escapeHtml(productName || "Məhsul") + '</p></div><button class="text-btn" id="reviewsBack">← Məhsullara qayıt</button></div><div id="productReviewsContent"><p class="muted">Rəylər yüklənir...</p></div></div>';
   document.getElementById("reviewsBack").addEventListener("click", () => showMarket().catch(error => notify(error.message)));
   const target = document.getElementById("productReviewsContent");
-  const { data: reviews, error } = await supabase.from("product_reviews").select("id,user_id,rating,comment,created_at").eq("product_id", productId).order("created_at", { ascending: false }).limit(100);
+  const { data: reviews, error } = await supabase.from("product_reviews").select("id,user_id,rating,comment,created_at,moderation_status").eq("moderation_status","visible").eq("product_id", productId).order("created_at", { ascending: false }).limit(100);
   if (error) { target.textContent = "Rəyləri yükləmək olmadı: " + error.message; return; }
   const userIds = [...new Set((reviews || []).map(review => review.user_id))];
   let profiles = {};
