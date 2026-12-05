@@ -270,15 +270,16 @@ async function setupMessageRealtime(session) {
     }, async payload => {
       const message = payload.new;
       if (message?.sender_id !== userId || activeConversationId !== message.conversation_id) return;
-      if (message.edited_at) {
+      const bubble = [...document.querySelectorAll("[data-message-id]")]
+        .find(element => element.dataset.messageId === message.id);
+      const currentText = bubble?.querySelector("p")?.textContent;
+      if (message.edited_at && bubble && currentText !== message.body) {
         await showConversation(activeConversationId);
         return;
       }
       if (!message.read_at) return;
-      const bubble = [...document.querySelectorAll("[data-message-id]")]
-        .find(element => element.dataset.messageId === message.id);
       const meta = bubble?.querySelector("small");
-      if (meta) meta.textContent = new Date(message.created_at).toLocaleString("az-AZ") + " · Oxundu";
+      if (meta) meta.textContent = new Date(message.created_at).toLocaleString("az-AZ") + " · Oxundu" + (message.edited_at ? " · Düzəliş edildi" : "");
     })
     .subscribe();
 }
@@ -1873,7 +1874,7 @@ async function showConversation(conversationId) {
       const replyBody = replyRow ? (replyRow.body.match(/^\[\[BAZAR_(IMAGE|AUDIO):[^\]]+\]\](?:\n([\s\S]*))?$/)?.[2] || replyRow.body) : "";
       const replyHtml = replyRow ? '<div class="chat-quoted"><small>Cavab verilən mesaj</small><p>'+escapeHtml(replyBody.slice(0,180))+'</p></div>' : "";
       const isOwn = m.sender_id === session.user.id;
-      const canEdit = isOwn && !/^\\[\\[BAZAR_(IMAGE|AUDIO):/.test(m.body) && Date.now() - new Date(m.created_at).getTime() <= 15 * 60 * 1000;
+      const canEdit = isOwn && !(m.body.startsWith("[[BAZAR_IMAGE:") || m.body.startsWith("[[BAZAR_AUDIO:")) && Date.now() - new Date(m.created_at).getTime() <= 15 * 60 * 1000;
       const actionHtml = '<div class="chat-message-actions"><button type="button" class="text-btn chat-reply-btn" data-reply-id="'+escapeAttr(m.id)+'">Cavabla</button>'+(canEdit?'<button type="button" class="text-btn chat-edit-btn" data-edit-id="'+escapeAttr(m.id)+'">Redaktə et</button>':"")+(isOwn?'<button type="button" class="text-btn chat-delete-btn" data-delete-id="'+escapeAttr(m.id)+'">Sil</button>':"")+'</div>';
       return '<div class="chat-bubble '+(isOwn?"mine":"")+'" data-message-id="'+escapeAttr(m.id)+'" data-search-text="'+escapeAttr((body+" "+replyBody).toLowerCase())+'">'+replyHtml+media+(body?'<p>'+escapeHtml(body)+'</p>':"")+actionHtml+'<small>'+new Date(m.created_at).toLocaleString("az-AZ")+(isOwn?(m.read_at?" · Oxundu":" · Göndərildi")+(m.edited_at?" · Düzəliş edildi":""):"")+'</small></div>';
     }));
@@ -1912,7 +1913,7 @@ async function showConversation(conversationId) {
     if (editButton) {
       const messageId = editButton.dataset.editId;
       const target = messages.find(message => message.id === messageId);
-      if (!target || target.sender_id !== session.user.id || /^\\[\\[BAZAR_(IMAGE|AUDIO):/.test(target.body) || Date.now() - new Date(target.created_at).getTime() > 15 * 60 * 1000) return;
+      if (!target || target.sender_id !== session.user.id || (target.body.startsWith("[[BAZAR_IMAGE:") || target.body.startsWith("[[BAZAR_AUDIO:")) || Date.now() - new Date(target.created_at).getTime() > 15 * 60 * 1000) return;
       const nextBody = prompt("Mesajı redaktə et:", target.body);
       if (nextBody === null) return;
       if (!nextBody.trim() || nextBody.trim().length > 1000) { notify("Mesaj 1–1000 simvol olmalıdır."); return; }
