@@ -641,7 +641,7 @@ async function loadPostComments(postId) {
   });
   const renderComment=c=>{
     const own=session?.user?.id===c.user_id;
-    return '<div class="comment-item" data-comment-id="'+c.id+'"><div class="comment-content"><strong>'+escapeHtml(names[c.user_id]||"İstifadəçi")+'</strong><span>'+escapeHtml(c.body)+'</span></div>'+(own?'<button type="button" class="comment-delete-btn" data-delete-comment="'+c.id+'">Sil</button>':'')+'</div>';
+    return '<div class="comment-item" data-comment-id="'+c.id+'"><div class="comment-content"><strong>'+escapeHtml(names[c.user_id]||"İstifadəçi")+'</strong>'+(c.moderation_status==="review"&&own?'<small class="moderation-review-tag">Yoxlama gedir</small>':'')+'<span>'+escapeHtml(c.body)+'</span></div>'+(own?'<button type="button" class="comment-delete-btn" data-delete-comment="'+c.id+'">Sil</button>':'')+'</div>';
   };
   target.innerHTML=comments.filter(c=>!c.parent_comment_id).map(c=>
     '<div class="comment-thread">'+renderComment(c)+(session?.user?'<button type="button" class="comment-reply-btn" data-reply-id="'+c.id+'">Cavabla</button><form class="comment-reply-form" data-reply-form="'+c.id+'" hidden><input name="reply" maxlength="1000" placeholder="Cavabını yaz..." required><button type="submit">Göndər</button></form>':'')+'<div class="comment-replies">'+(replies.get(c.id)||[]).map(renderComment).join("")+'</div></div>'
