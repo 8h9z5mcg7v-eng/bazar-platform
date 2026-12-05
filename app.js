@@ -631,6 +631,8 @@ async function showSellerCabinet() {
         <button class="primary-btn" id="createShop" type="submit">Mağaza üçün müraciət et</button><p id="shopMessage" class="profile-message" role="status"></p>
       </form></section></div>`;
     document.getElementById("sellerBack").addEventListener("click", () => location.reload());
+  const sellerStatsRange = document.getElementById("sellerStatsRange");
+  if (sellerStatsRange) sellerStatsRange.addEventListener("change", () => { document.getElementById("sellerStatsContent").innerHTML = renderSellerStats(sellerStatsRange.value); });
     document.getElementById("shopForm").addEventListener("submit", async event => {
       event.preventDefault();
       const button = document.getElementById("createShop");
@@ -659,23 +661,43 @@ async function showSellerCabinet() {
       if (sellerOrdersError) notify("Satış statistikası yüklənmədi: " + sellerOrdersError.message);
       else orderRows = sellerOrders || [];
     }
-    const completedRows = orderRows.filter(order => order.status === "completed");
-    const pendingCount = orderRows.filter(order => order.status === "pending").length;
-    const activeCount = orderRows.filter(order => ["confirmed", "shipped", "delivered"].includes(order.status)).length;
-    const completedUnits = completedRows.reduce((sum, order) => sum + Number(order.quantity || 0), 0);
-    const completedRevenue = completedRows.reduce((sum, order) => sum + Number(order.total || 0), 0);
-    const productSales = new Map();
-    completedRows.forEach(order => productSales.set(order.product_id, (productSales.get(order.product_id) || 0) + Number(order.quantity || 0)));
-    const topProducts = [...productSales.entries()].sort((a,b) => b[1]-a[1]).slice(0,3).map(([productId, units]) => { const product = (shopProductIds || []).find(item => item.id === productId); return product ? '<li><span>' + escapeHtml(product.name) + '</span><strong>' + units + ' ədəd</strong></li>' : ""; }).filter(Boolean).join("");
-    sellerStatsHtml = '<section class="seller-card"><h3>Satış statistikası</h3><div class="seller-stats-grid">' +
-      '<div class="seller-stat"><span>Ümumi sifariş</span><strong>' + orderRows.length + '</strong></div>' +
-      '<div class="seller-stat"><span>Gözləyən</span><strong>' + pendingCount + '</strong></div>' +
-      '<div class="seller-stat"><span>İcrada</span><strong>' + activeCount + '</strong></div>' +
-      '<div class="seller-stat"><span>Tamamlanan</span><strong>' + completedRows.length + '</strong></div>' +
-      '<div class="seller-stat seller-stat-highlight"><span>Təsdiqlənmiş satış</span><strong>' + completedRevenue.toFixed(2) + ' AZN</strong></div>' +
-      '<div class="seller-stat"><span>Satılan məhsul</span><strong>' + completedUnits + ' ədəd</strong></div></div>' +
-      '<h4>Ən çox satılan məhsullar</h4>' + (topProducts ? '<ol class="seller-top-products">' + topProducts + '</ol>' : '<p class="muted">Tamamlanmış satış yoxdur.</p>') +
-      '<p class="muted seller-stats-note">Son 500 sifariş üzrə hesablanır. Məbləğ yalnız tamamlanmış sifarişlərdir; komissiya və çatdırılma xərcləri çıxılmayıb.</p></section>';
+    const renderSellerStats = period => {
+      const now = new Date();
+      const days = period === "7" ? 7 : period === "30" ? 30 : period === "90" ? 90 : null;
+      const start = days ? new Date(now.getTime() - days * 86400000) : null;
+      const filteredRows = orderRows.filter(order => !start || new Date(order.created_at) >= start);
+      const completedRows = filteredRows.filter(order => order.status === "completed");
+      const pendingCount = filteredRows.filter(order => order.status === "pending").length;
+      const activeCount = filteredRows.filter(order => ["confirmed", "shipped", "delivered"].includes(order.status)).length;
+      const completedUnits = completedRows.reduce((sum, order) => sum + Number(order.quantity || 0), 0);
+      const completedRevenue = completedRows.reduce((sum, order) => sum + Number(order.total || 0), 0);
+      const productSales = new Map();
+      completedRows.forEach(order => productSales.set(order.product_id, (productSales.get(order.product_id) || 0) + Number(order.quantity || 0)));
+      const topProducts = [...productSales.entries()].sort((a,b) => b[1]-a[1]).slice(0,3).map(([productId, units]) => { const product = (shopProductIds || []).find(item => item.id === productId); return product ? '<li><span>' + escapeHtml(product.name) + '</span><strong>' + units + ' ədəd</strong></li>' : ""; }).filter(Boolean).join("");
+      const buckets = new Map();
+      completedRows.forEach(order => {
+        const date = new Date(order.created_at);
+        if (Number.isNaN(date.getTime())) return;
+        let key, label;
+        if (period === "7" || period === "30") { key = date.toISOString().slice(0,10); label = date.toLocaleDateString("az-AZ", {day:"2-digit",month:"2-digit"}); }
+        else if (period === "90") { const week = new Date(date); week.setHours(0,0,0,0); week.setDate(week.getDate() - ((week.getDay()+6)%7)); key = week.toISOString().slice(0,10); label = week.toLocaleDateString("az-AZ", {day:"2-digit",month:"2-digit"}); }
+        else { key = date.getFullYear() + "-" + String(date.getMonth()+1).padStart(2,"0"); label = date.toLocaleDateString("az-AZ", {month:"short",year:"2-digit"}); }
+        const item = buckets.get(key) || {label, amount:0}; item.amount += Number(order.total || 0); buckets.set(key,item);
+      });
+      const chartItems = [...buckets.entries()].sort((a,b) => a[0].localeCompare(b[0])).slice(period === "all" ? -6 : -30);
+      const maxAmount = Math.max(1, ...chartItems.map(item => item[1].amount));
+      const bars = chartItems.map(item => '<div class="seller-chart-col"><div class="seller-chart-bar-wrap"><div class="seller-chart-bar" style="height:' + Math.max(4, item[1].amount / maxAmount * 100) + '%" title="' + item[1].amount.toFixed(2) + ' AZN"></div></div><small>' + escapeHtml(item[1].label) + '</small></div>').join("");
+      return '<div class="seller-stats-grid">' +
+        '<div class="seller-stat"><span>Ümumi sifariş</span><strong>' + filteredRows.length + '</strong></div>' +
+        '<div class="seller-stat"><span>Gözləyən</span><strong>' + pendingCount + '</strong></div>' +
+        '<div class="seller-stat"><span>İcrada</span><strong>' + activeCount + '</strong></div>' +
+        '<div class="seller-stat"><span>Tamamlanan</span><strong>' + completedRows.length + '</strong></div>' +
+        '<div class="seller-stat seller-stat-highlight"><span>Təsdiqlənmiş satış</span><strong>' + completedRevenue.toFixed(2) + ' AZN</strong></div>' +
+        '<div class="seller-stat"><span>Satılan məhsul</span><strong>' + completedUnits + ' ədəd</strong></div></div>' +
+        '<h4>Satış qrafiki</h4><div class="seller-chart">' + (bars || '<p class="muted">Bu dövr üçün tamamlanmış satış yoxdur.</p>') + '</div>' +
+        '<h4>Ən çox satılan məhsullar</h4>' + (topProducts ? '<ol class="seller-top-products">' + topProducts + '</ol>' : '<p class="muted">Bu dövr üçün tamamlanmış satış yoxdur.</p>');
+    };
+    sellerStatsHtml = '<section class="seller-card"><div class="seller-stats-heading"><h3>Satış statistikası</h3><select id="sellerStatsRange" aria-label="Statistika dövrü"><option value="7">Son 7 gün</option><option value="30" selected>Son 30 gün</option><option value="90">Son 90 gün</option><option value="all">Bütün dövr</option></select></div><div id="sellerStatsContent">' + renderSellerStats("30") + '</div><p class="muted seller-stats-note">Məlumat son 500 sifariş üzrə hesablanır. Satış məbləği yalnız tamamlanmış sifarişlərdir; komissiya və çatdırılma xərcləri çıxılmayıb.</p></section>';
   }
   if (shop.status === "approved") {
     const { data, error: productError } = await supabase.from("products")
