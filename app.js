@@ -4,14 +4,21 @@ const SUPABASE_PUBLISHABLE_KEY = "sb_publishable_YfwLPBbs3ehzuA9stBlTEQ_fQfwywgc
 // Supabase password-reset links return with a one-time code in the URL.
 const openedFromRecoveryLink = new URLSearchParams(window.location.search).has("code") ||
   new URLSearchParams(window.location.hash.replace(/^#/, "")).get("type") === "recovery";
-const supabasePromise = import("https://esm.sh/@supabase/supabase-js@2.102.0")
-  .then(({ createClient }) => createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
-    auth: {
-      persistSession: true,
-      autoRefreshToken: true,
-      detectSessionInUrl: true
-    }
-  }));
+const supabasePromise = import("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.102.0/+esm")
+  .catch(primaryError => {
+    console.warn("Primary Supabase CDN failed; trying fallback:", primaryError);
+    return import("https://esm.sh/@supabase/supabase-js@2.102.0");
+  })
+  .then(({ createClient }) => {
+    if (typeof createClient !== "function") throw new Error("Supabase client kitabxanası düzgün yüklənmədi.");
+    return createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+      auth: {
+        persistSession: true,
+        autoRefreshToken: true,
+        detectSessionInUrl: true
+      }
+    });
+  });
 
 async function uploadBazarMedia(supabase, userId, file, folder) {
   if (!file) return null;
@@ -3138,5 +3145,5 @@ supabasePromise.then(supabase => {
   });
 }).catch(error => {
   console.error("BAZAR Supabase client initialization failed:", error);
-  notify("Hesab xidməti hazırda əlçatan deyil. İnternet bağlantısını yoxla.");
+  notify("Hesab xidməti açıla bilmədi: " + (error?.message || String(error)));
 });
