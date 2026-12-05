@@ -393,3 +393,12 @@
 .order-issue-event span{font-weight:600;font-size:.86rem}
 .order-issue-event small{color:var(--muted-color,#6b7280);font-size:.76rem}
 .order-issue-event p{margin:2px 0 0;font-size:.85rem;white-space:pre-wrap;overflow-wrap:anywhere}
+
+
+/* Verified purchase review cards */
+.verified-review-card{margin:10px 0;padding:13px;border:1px solid var(--border-color,#e5e7eb);border-radius:13px;background:var(--card-bg,rgba(100,116,139,.035))}
+.verified-review-heading{display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap}
+.verified-purchase-badge{display:inline-flex;align-items:center;padding:4px 8px;border-radius:999px;background:rgba(16,185,129,.1);color:#047857;font-size:11px;font-weight:700}
+.verified-review-rating{margin-top:7px;letter-spacing:1px;color:#d69e16}
+.verified-review-card p{margin:7px 0;overflow-wrap:anywhere}
+.verified-review-card>small{font-size:11px}
