@@ -2079,7 +2079,7 @@ async function showDiscover(focusPersonId = null, append = false) {
     : { data: [], error: null };
   if (profileError) { notify("Profil məlumatları yüklənmədi: " + profileError.message); return; }
   const profileMap = Object.fromEntries((profiles || []).map(profile => [profile.id, profile]));
-  const cards = rows.map(post => {
+  const cards = (append ? (pageRows || []) : rows).map(post => {
     const profile = profileMap[post.author_id] || {};
     const author = profile.username ? "@" + profile.username : (profile.full_name || "BAZAR üzvü");
     const caption = post.caption || "";
