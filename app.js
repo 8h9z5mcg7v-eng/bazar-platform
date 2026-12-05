@@ -1285,7 +1285,7 @@ async function showMarketShop(shopId) {
   }
   const { data: { session } } = await supabase.auth.getSession();
   const { data: shopReviews, error: shopReviewsError } = await supabase.from("shop_reviews")
-    .select("id,user_id,order_id,rating,comment,created_at").eq("shop_id", shopId).order("created_at", { ascending: false }).limit(100);
+    .select("id,user_id,rating,comment,created_at").eq("shop_id", shopId).order("created_at", { ascending: false }).limit(100);
   if (shopReviewsError) notify("Satıcı reytinqi yüklənmədi: " + shopReviewsError.message);
   const sellerAverage = shopReviews?.length ? (shopReviews.reduce((sum, review) => sum + Number(review.rating), 0) / shopReviews.length).toFixed(1) : "—";
   const ownShopReview = session ? (shopReviews || []).find(review => review.user_id === session.user.id) : null;
@@ -1318,10 +1318,10 @@ async function showMarketShop(shopId) {
       event.preventDefault();
       const button = shopReviewForm.querySelector("button[type=submit]");
       button.disabled = true; button.textContent = "Göndərilir...";
-      const payload = { shop_id: shopId, order_id: ownShopReview?.order_id || document.getElementById("shopReviewOrder").value, user_id: session.user.id, rating: Number(ratingControl.value), comment: document.getElementById("shopReviewComment").value.trim() };
+      const reviewValues = { rating: Number(ratingControl.value), comment: document.getElementById("shopReviewComment").value.trim() };
       const result = ownShopReview
-        ? await supabase.from("shop_reviews").update({ rating: payload.rating, comment: payload.comment }).eq("id", ownShopReview.id).eq("user_id", session.user.id)
-        : await supabase.from("shop_reviews").insert(payload);
+        ? await supabase.from("shop_reviews").update(reviewValues).eq("id", ownShopReview.id).eq("user_id", session.user.id)
+        : await supabase.from("shop_reviews").insert({ shop_id: shopId, order_id: document.getElementById("shopReviewOrder").value, user_id: session.user.id, ...reviewValues });
       if (result.error) { button.disabled = false; button.textContent = ownShopReview ? "Rəyi yenilə" : "Satıcını qiymətləndir"; notify("Satıcı rəyi yadda saxlanmadı: " + result.error.message); return; }
       notify("Satıcı rəyi yadda saxlanıldı.");
       await showMarketShop(shopId);
