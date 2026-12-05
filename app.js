@@ -741,7 +741,7 @@ async function showCreatePost() {
     <label>Şəkil linki (istəyə görə)<input id="postMedia" type="url" placeholder="https://..."></label>
     <p class="muted">Telefon qalereyasından JPG, PNG, WEBP və ya GIF seç. Maksimum 10 MB.</p>
     <button class="primary-btn" id="publishPost" type="submit">Paylaş</button><p id="postMessage" class="profile-message" role="status"></p></form></div>`;
-  document.getElementById("postBack").addEventListener("click",()=>location.reload());
+  document.getElementById("postBack").addEventListener("click",()=>showHome());
   document.getElementById("createPostForm").addEventListener("submit",async event=>{
     event.preventDefault();
     const caption=document.getElementById("postCaption").value.trim();
@@ -924,7 +924,7 @@ async function showSellerCabinet() {
         return `<div class="seller-product seller-product-manage"><div class="seller-product-main">${urls.length ? '<div class="seller-product-thumbs">' + urls.map(url => '<img src="' + escapeAttr(url) + '" alt="Məhsul şəkli">').join("") + '</div>' : '<div class="seller-product-no-image">Şəkil yoxdur</div>'}<div><strong>${escapeHtml(p.name)}</strong><small>${Number(p.price).toFixed(2)} AZN · Stok: ${p.stock === null ? "qeyd edilməyib" : Number(p.stock) + " ədəd"} · ${urls.length} şəkil</small>${p.stock === null ? '<span class="stock-alert">Stok qeyd edilməyib</span>' : p.stock === 0 ? '<span class="stock-alert">Stok bitib</span>' : p.stock <= 5 ? '<span class="stock-alert">Stok azalır</span>' : ''}</div></div><div class="seller-product-tools"><span class="seller-status ${p.status === "approved" ? "approved" : ""}">${p.status === "approved" ? "Aktiv" : p.status === "rejected" ? "Rədd edilib" : "Yoxlanılır"}</span><button type="button" class="outline-btn" data-product-edit-toggle="${escapeAttr(p.id)}">Məlumatları redaktə et</button><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden data-product-image-input="${escapeAttr(p.id)}"><button type="button" class="outline-btn" data-product-image-replace="${escapeAttr(p.id)}">Şəkilləri dəyiş</button>${urls.length ? '<button type="button" class="outline-btn danger-btn" data-product-image-clear="' + escapeAttr(p.id) + '">Şəkilləri sil</button>' : ''}</div><form class="seller-stock-form" data-product-stock-form="${escapeAttr(p.id)}"><label>Stok (ədəd)<input name="stock" type="number" min="0" max="1000000" step="1" required value="${p.stock === null ? "" : Number(p.stock)}" placeholder="Miqdarı daxil et"></label><button type="submit" class="outline-btn">Stoku yenilə</button><p class="profile-message" role="status"></p></form><form class="seller-product-edit-form" data-product-edit-form="${escapeAttr(p.id)}" hidden><label>Məhsulun adı<input name="name" maxlength="120" required value="${escapeAttr(p.name)}"></label><label>Qiymət (AZN)<input name="price" type="number" min="0.01" max="100000000" step="0.01" required value="${Number(p.price)}"></label><label>Kateqoriya<select name="category"><option value="">Kateqoriya seç</option>${["Geyim və moda","Elektronika","Telefon və aksesuar","Ev və məişət","Gözəllik və sağlamlıq","Uşaq və oyuncaq","İdman və istirahət","Ərzaq","Avtomobil","Kitab və dəftərxana","Zərgərlik","Digər"].map(category => '<option value="' + escapeAttr(category) + '"' + (p.category === category ? " selected" : "") + '>' + escapeHtml(category) + '</option>').join("")}</select></label><label>Təsvir<textarea name="description" rows="3" maxlength="1000">${escapeHtml(p.description || "")}</textarea></label><button type="submit" class="primary-btn">Dəyişiklikləri yadda saxla</button><button type="button" class="outline-btn" data-product-edit-cancel="${escapeAttr(p.id)}">Ləğv et</button><p class="profile-message" role="status"></p></form></div>`;
       }).join("") : '<p class="muted">Hələ məhsul əlavə etməmisən.</p>'}</section>${stockHistoryHtml}` : ""}
     </div>`;
-  document.getElementById("sellerBack").addEventListener("click", () => location.reload());
+  document.getElementById("sellerBack").addEventListener("click", () => showHome());
   document.getElementById("shopBrandingForm").addEventListener("submit", async event => {
     event.preventDefault();
     const button = document.getElementById("saveShopBranding");
@@ -1100,7 +1100,7 @@ async function showAdminPanel() {
   }
   const content = document.querySelector(".content");
   content.innerHTML = '<div class="seller-page"><div class="section-heading"><div><h2>Admin paneli</h2><p class="muted">Mağaza və məhsul müraciətlərini idarə et</p></div><button class="text-btn" id="adminBack">← Ana səhifə</button></div><div id="adminContent"><p class="muted">Müraciətlər yüklənir...</p></div></div>';
-  document.getElementById("adminBack").addEventListener("click", () => location.reload());
+  document.getElementById("adminBack").addEventListener("click", () => showHome());
   const target = document.getElementById("adminContent");
   const [{ data: shops, error: shopsError }, { data: products, error: productsError }, {data: shopRisks, error: shopRisksError}, {data: productRisks, error: productRisksError}, {data: reports, error: reportsError}, {data: flaggedPosts, error: flaggedPostsError}, {data: flaggedComments, error: flaggedCommentsError}, {data: accountFlags, error: accountFlagsError}, {data: orderIssues, error: orderIssuesError}, {data: orderIssueEvents, error: orderIssueEventsError}, {data: reportEvents, error: reportEventsError}, {data: decisionEventsPage, error: decisionEventsFetchError}] = await Promise.all([
     supabase.from("shops").select("id,owner_id,name,description,status,created_at").eq("status","pending").order("created_at",{ascending:true}),
@@ -1508,7 +1508,7 @@ async function showOrders(focusOrderId = null) {
   if (!session) { openAuth("login"); return; }
   const content = document.querySelector(".content");
   content.innerHTML = '<div class="orders-page"><div class="section-heading"><div><h2>Sifarişlər</h2><p class="muted">Alışlarını və mağazana gələn sifarişləri izlə</p></div><button class="text-btn" id="ordersBack">← Ana səhifə</button></div><div id="ordersContent"><p class="muted">Sifarişlər yüklənir...</p></div></div>';
-  document.getElementById("ordersBack").addEventListener("click", () => location.reload());
+  document.getElementById("ordersBack").addEventListener("click", () => showHome());
 
   const { data: buyerOrders, error: buyerError } = await supabase.from("orders")
     .select("id,product_id,quantity,total,status,created_at,recipient_name,recipient_phone,delivery_city,delivery_address,delivery_note,tracking_code,estimated_delivery_date,dispatch_note,products(name,shops(name,owner_id))")
@@ -1773,7 +1773,7 @@ async function showMarket() {
       <div class="section-heading"><div><h3>Məhsullar</h3><p class="muted">Mağazalardan seçilmiş məhsullar</p></div></div>
       <div id="marketCategoryFilters" class="market-category-filters" aria-label="Məhsul kateqoriyaları"></div><div id="marketProducts" class="market-grid"><div class="empty-card"><p>Məhsullar yüklənir...</p></div></div>
     </div>`;
-  document.getElementById("marketBack").addEventListener("click", () => location.reload());
+  document.getElementById("marketBack").addEventListener("click", () => showHome());
   const grid = document.getElementById("marketProducts");
   const shopsGrid = document.getElementById("marketShops");
   const { data: shops, error: shopsError } = await supabase.from("shops")
@@ -2332,7 +2332,7 @@ async function showDiscover(focusPersonId = null, append = false) {
       '<section class="discover-social-section"><div class="discover-subheading"><strong>İstifadəçilər</strong><span>Profillərə bax</span></div><div class="discover-story-row">' + (stories || '<p class="muted">Hələ profil yoxdur.</p>') + '</div></section>' +
       '<section class="discover-social-section"><div class="discover-subheading"><strong>Mağazalar</strong><span>Seçilmiş mağazalar</span></div><div class="discover-store-row">' + (storeCards || '<p class="muted">Hələ mağaza yoxdur.</p>') + '</div></section>' +
       '<div class="discover-post-heading"><strong>Kəşf et</strong><span>Paylaşımlar</span></div><div class="discover-post-grid" id="discoverPostGrid">' + (cards || '<div class="empty-card"><h3>Hələ paylaşım yoxdur</h3><p>Yeni paylaşımlar burada görünəcək.</p></div>') + '</div></div>';
-    document.getElementById("discoverBack").addEventListener("click", () => location.reload());
+    document.getElementById("discoverBack").addEventListener("click", () => showHome());
     document.getElementById("discoverSearch").addEventListener("input", event => {
       const term = event.target.value.trim().toLowerCase();
       content.querySelectorAll(".discover-post-tile").forEach(tile => { tile.hidden = !tile.dataset.discoverSearch.includes(term); });
@@ -2398,7 +2398,7 @@ async function showMessages() {
   if (!session) { openAuth("login"); return; }
   const content = document.querySelector(".content");
   content.innerHTML = '<div class="messages-page"><div class="section-heading"><div><h2>Mesajlar</h2><p class="muted">Şəxsi söhbətlərin</p></div><button class="text-btn" id="messagesBack">← Ana səhifə</button></div><div id="conversationList" class="conversation-list"><p class="muted">Yüklənir...</p></div></div>';
-  document.getElementById("messagesBack").addEventListener("click", () => location.reload());
+  document.getElementById("messagesBack").addEventListener("click", () => showHome());
   const { data: conversations, error } = await supabase.from("conversations")
     .select("id,user_one_id,user_two_id,created_at")
     .or("user_one_id.eq." + session.user.id + ",user_two_id.eq." + session.user.id)
@@ -2785,7 +2785,7 @@ async function showProfile() {
         </form>
       </section>
     </div>`;
-  document.getElementById("backToFeed").addEventListener("click", () => location.reload());
+  document.getElementById("backToFeed").addEventListener("click", () => showHome());
   document.getElementById("openSavedPosts").addEventListener("click", () => showSavedPosts().catch(error => notify(error.message)));
   document.getElementById("openSavedProducts").addEventListener("click", () => showSavedProducts().catch(error => notify(error.message)));
   document.getElementById("openBlockedUsers").addEventListener("click", () => showBlockedUsers().catch(error => notify(error.message)));
