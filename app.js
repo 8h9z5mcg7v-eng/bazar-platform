@@ -37,6 +37,47 @@ function notify(message) {
   toastTimer = setTimeout(() => toast.classList.remove("show"), 3200);
 }
 
+function updateLikeButtonState(button, liked) {
+  const card = button.closest("[data-post-id]");
+  if (!card) return;
+  const countLabel = card.querySelector(".post-like-count") || button.querySelectorAll("span")[1];
+  let count = Number.parseInt((countLabel?.textContent || "0").replace(/[^0-9]/g, ""), 10) || 0;
+  const wasLiked = button.classList.contains("liked");
+  if (liked !== wasLiked) count = Math.max(0, count + (liked ? 1 : -1));
+  button.classList.toggle("liked", liked);
+  button.setAttribute("aria-pressed", String(liked));
+  if (button.querySelector("span")) {
+    const heart = button.querySelector("span");
+    heart.textContent = liked ? "♥" : "♡";
+    const labels = button.querySelectorAll("span");
+    if (labels[1]) labels[1].textContent = count + " bəyənmə";
+  } else {
+    button.textContent = liked ? "♥" : "♡";
+  }
+  if (countLabel && countLabel !== button.querySelectorAll("span")[1]) countLabel.textContent = count + " bəyənmə";
+  button.classList.remove("like-pop");
+  void button.offsetWidth;
+  if (liked) button.classList.add("like-pop");
+}
+
+async function togglePostLike(button, supabase, userId) {
+  const card = button.closest("[data-post-id]");
+  const postId = card?.dataset.postId;
+  if (!postId || button.disabled) return;
+  const wasLiked = button.classList.contains("liked");
+  const nextLiked = !wasLiked;
+  updateLikeButtonState(button, nextLiked);
+  button.disabled = true;
+  const result = nextLiked
+    ? await supabase.from("likes").insert({ post_id: postId, user_id: userId })
+    : await supabase.from("likes").delete().eq("post_id", postId).eq("user_id", userId);
+  button.disabled = false;
+  if (result.error) {
+    updateLikeButtonState(button, wasLiked);
+    notify("Bəyənmə qeydə alınmadı: " + result.error.message);
+  }
+}
+
 function ensureAuthDialog() {
   if (document.getElementById("authDialog")) return;
   const dialog = document.createElement("dialog");
@@ -652,17 +693,9 @@ async function renderSocialFeed(mode = socialFeedMode) {
     }
   }));
   feed.querySelectorAll("[data-like]").forEach(button => button.addEventListener("click", async () => {
-    const postId = button.closest("[data-post-id]").dataset.postId;
     const { data: { session } } = await supabase.auth.getSession();
     if (!session) { openAuth("login"); return; }
-    button.disabled = true;
-    const { data: existing } = await supabase.from("likes").select("post_id").eq("post_id",postId).eq("user_id",session.user.id).maybeSingle();
-    const result = existing
-      ? await supabase.from("likes").delete().eq("post_id",postId).eq("user_id",session.user.id)
-      : await supabase.from("likes").insert({post_id:postId,user_id:session.user.id});
-    if (result.error) notify("Bəyənmə qeydə alınmadı: "+result.error.message);
-    button.disabled = false;
-    if (!result.error) renderSocialFeed();
+    await togglePostLike(button, supabase, session.user.id);
   }));
   feed.querySelectorAll("[data-comments]").forEach(button => button.addEventListener("click", async () => {
     const card = button.closest("[data-post-id]");
@@ -2113,13 +2146,9 @@ async function showPublicProfile(profileId) {
     if(reportError)notify("Şikayət göndərilmədi: "+reportError.message);else notify("Şikayətin administratora göndərildi. Təşəkkür edirik.");
   });
   content.querySelectorAll("[data-like]").forEach(button=>button.addEventListener("click",async()=>{
-    const postId=button.closest("[data-post-id]").dataset.postId;
     const {data:{session:activeSession}}=await supabase.auth.getSession();
     if(!activeSession){openAuth("login");return;}
-    button.disabled=true;
-    const {data:existing}=await supabase.from("likes").select("post_id").eq("post_id",postId).eq("user_id",activeSession.user.id).maybeSingle();
-    const result=existing?await supabase.from("likes").delete().eq("post_id",postId).eq("user_id",activeSession.user.id):await supabase.from("likes").insert({post_id:postId,user_id:activeSession.user.id});
-    if(result.error)notify("Bəyənmə qeydə alınmadı: "+result.error.message);else await showPublicProfile(profileId);
+    await togglePostLike(button, supabase, activeSession.user.id);
   }));
   content.querySelectorAll("[data-comments]").forEach(button=>button.addEventListener("click",async()=>{
     const card=button.closest("[data-post-id]");const area=card.querySelector(".comment-area");area.hidden=!area.hidden;if(!area.hidden)await loadPostComments(card.dataset.postId);
