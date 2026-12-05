@@ -2073,9 +2073,13 @@ async function showDiscover(focusPersonId = null, append = false) {
   discoverPostOffset += (pageRows || []).length;
   discoverPostRows = discoverPostRows.concat(pageRows || []);
   const rows = discoverPostRows;
-  const authorIds = [...new Set(rows.map(post => post.author_id).filter(Boolean))];
+  const { data: shops, error: shopsError } = append ? { data: [], error: null } : await supabase.from("shops")
+    .select("id,name,logo_url,description,owner_id")
+    .eq("status", "approved").order("created_at", { ascending: false }).limit(12);
+  if (shopsError) notify("Mağazalar yüklənmədi: " + shopsError.message);
+  const authorIds = [...new Set([...rows.map(post => post.author_id), ...(shops || []).map(shop => shop.owner_id)].filter(Boolean))];
   const { data: profiles, error: profileError } = authorIds.length
-    ? await supabase.from("profiles").select("id,full_name,username").in("id", authorIds)
+    ? await supabase.from("profiles").select("id,full_name,username,avatar_url,bio").in("id", authorIds)
     : { data: [], error: null };
   if (profileError) { notify("Profil məlumatları yüklənmədi: " + profileError.message); return; }
   const profileMap = Object.fromEntries((profiles || []).map(profile => [profile.id, profile]));
@@ -2083,23 +2087,40 @@ async function showDiscover(focusPersonId = null, append = false) {
     const profile = profileMap[post.author_id] || {};
     const author = profile.username ? "@" + profile.username : (profile.full_name || "BAZAR üzvü");
     const caption = post.caption || "";
+    const isDemo = (profile.bio || "").startsWith("DEMO HESAB");
     const media = post.media_url
       ? (/\.(mp4|webm)(\?|$)/i.test(post.media_url)
         ? '<video src="' + escapeAttr(post.media_url) + '" muted playsinline preload="metadata"></video>'
         : '<img src="' + escapeAttr(post.media_url) + '" alt="' + escapeAttr(caption || "Paylaşım") + '" loading="lazy">')
       : '<div class="discover-text-tile"><span>BAZAR</span><strong>' + escapeHtml(caption || "Yeni paylaşım") + '</strong></div>';
     return '<button type="button" class="discover-post-tile" data-discover-post="' + escapeAttr(post.id) + '" data-discover-search="' + escapeAttr((author + " " + caption).toLowerCase()) + '" aria-label="Paylaşımı aç">' +
-      media + '<span class="discover-post-overlay"><span>♡ ' + escapeHtml(author) + '</span><span>' + escapeHtml(caption.slice(0,90)) + '</span></span></button>';
+      media + (isDemo ? '<span class="discover-demo-badge">DEMO</span>' : '') +
+      '<span class="discover-post-overlay"><span>♡ ' + escapeHtml(author) + '</span><span>' + escapeHtml(caption.replace(/^DEMO • /, "").slice(0,90)) + '</span></span></button>';
   }).join("");
   if (!append) {
-    content.innerHTML = '<div class="discover-page discover-explore"><div class="section-heading"><div><h2>Kəşf et</h2><p class="muted">İcmanın paylaşımlarını ara və yeni ideyalar tap</p></div><button class="text-btn" id="discoverBack">← Ana səhifə</button></div>' +
-      '<label class="discover-search"><span>⌕</span><input id="discoverSearch" type="search" placeholder="Paylaşım və istifadəçi axtar"></label>' +
-      '<div class="discover-post-grid" id="discoverPostGrid">' + (cards || '<div class="empty-card"><h3>Hələ paylaşım yoxdur</h3><p>Yeni paylaşımlar burada görünəcək.</p></div>') + '</div></div>';
+    const storyProfiles = [...new Map(rows.map(post => [post.author_id, profileMap[post.author_id]]).filter(([id, profile]) => profile).slice(0,12)).values()];
+    const stories = storyProfiles.map(profile => '<button class="discover-story" type="button" data-discover-profile="' + escapeAttr(profile.id) + '"><span class="discover-story-ring"><span class="discover-story-avatar">' +
+      (profile.avatar_url ? '<img src="' + escapeAttr(profile.avatar_url) + '" alt="">' : escapeHtml((profile.full_name || "B").slice(0,1))) +
+      '</span></span><span>' + escapeHtml(profile.full_name || profile.username || "İstifadəçi") + '</span>' +
+      ((profile.bio || "").startsWith("DEMO HESAB") ? '<small>DEMO</small>' : '') + '</button>').join("");
+    const storeCards = (shops || []).map(shop => '<button class="discover-store" type="button" data-discover-shop="' + escapeAttr(shop.id) + '">' +
+      '<span class="discover-store-logo">' + (shop.logo_url ? '<img src="' + escapeAttr(shop.logo_url) + '" alt="">' : '▦') + '</span>' +
+      '<span><strong>' + escapeHtml(shop.name) + '</strong><small>' + escapeHtml((shop.description || "Mağaza").replace(/^DEMO MAĞAZA • /, "").slice(0,54)) + '</small></span>' +
+      ((shop.description || "").startsWith("DEMO MAĞAZA") ? '<em>DEMO</em>' : '') + '</button>').join("");
+    content.innerHTML = '<div class="discover-page discover-explore"><div class="section-heading"><div><h2>Kəşf et</h2><p class="muted">İlham tap, yaradıcıları və mağazaları kəşf et</p></div><button class="text-btn" id="discoverBack">← Ana səhifə</button></div>' +
+      '<label class="discover-search"><span>⌕</span><input id="discoverSearch" type="search" placeholder="Paylaşım, istifadəçi və mağaza axtar"></label>' +
+      '<section class="discover-social-section"><div class="discover-subheading"><strong>İstifadəçilər</strong><span>Profillərə bax</span></div><div class="discover-story-row">' + (stories || '<p class="muted">Hələ profil yoxdur.</p>') + '</div></section>' +
+      '<section class="discover-social-section"><div class="discover-subheading"><strong>Mağazalar</strong><span>Seçilmiş mağazalar</span></div><div class="discover-store-row">' + (storeCards || '<p class="muted">Hələ mağaza yoxdur.</p>') + '</div></section>' +
+      '<div class="discover-post-heading"><strong>Kəşf et</strong><span>Paylaşımlar</span></div><div class="discover-post-grid" id="discoverPostGrid">' + (cards || '<div class="empty-card"><h3>Hələ paylaşım yoxdur</h3><p>Yeni paylaşımlar burada görünəcək.</p></div>') + '</div></div>';
     document.getElementById("discoverBack").addEventListener("click", () => location.reload());
     document.getElementById("discoverSearch").addEventListener("input", event => {
       const term = event.target.value.trim().toLowerCase();
       content.querySelectorAll(".discover-post-tile").forEach(tile => { tile.hidden = !tile.dataset.discoverSearch.includes(term); });
+      content.querySelectorAll(".discover-story").forEach(tile => { tile.hidden = !tile.textContent.toLowerCase().includes(term); });
+      content.querySelectorAll(".discover-store").forEach(tile => { tile.hidden = !tile.textContent.toLowerCase().includes(term); });
     });
+    content.querySelectorAll("[data-discover-profile]").forEach(button => button.addEventListener("click", () => showPublicProfile(button.dataset.discoverProfile)));
+    content.querySelectorAll("[data-discover-shop]").forEach(button => button.addEventListener("click", () => showMarketShop(button.dataset.discoverShop).catch(error => notify("Mağaza açıla bilmədi: " + error.message))));
   } else {
     content.querySelector(".discover-load-more")?.remove();
     content.querySelector("#discoverPostGrid")?.insertAdjacentHTML("beforeend", cards);
