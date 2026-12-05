@@ -1664,13 +1664,34 @@ function openBazarImageGallery(images, startIndex = 0) {
     overlay.remove();
     document.removeEventListener("keydown", onKeyDown);
   };
+  const move = direction => {
+    if (items.length < 2) return;
+    current = (current + direction + items.length) % items.length;
+    render();
+  };
+  let touchStartX = 0;
+  let touchStartY = 0;
+  const figure = overlay.querySelector("figure");
+  figure.addEventListener("touchstart", event => {
+    const touch = event.changedTouches?.[0];
+    if (!touch) return;
+    touchStartX = touch.clientX;
+    touchStartY = touch.clientY;
+  }, {passive:true});
+  figure.addEventListener("touchend", event => {
+    const touch = event.changedTouches?.[0];
+    if (!touch || items.length < 2) return;
+    const deltaX = touch.clientX - touchStartX;
+    const deltaY = touch.clientY - touchStartY;
+    if (Math.abs(deltaX) > 45 && Math.abs(deltaX) > Math.abs(deltaY) * 1.2) move(deltaX < 0 ? 1 : -1);
+  }, {passive:true});
   const onKeyDown = event => {
     if (event.key === "Escape") close();
-    if (event.key === "ArrowLeft" && items.length > 1) { current = (current - 1 + items.length) % items.length; render(); }
-    if (event.key === "ArrowRight" && items.length > 1) { current = (current + 1) % items.length; render(); }
+    if (event.key === "ArrowLeft") move(-1);
+    if (event.key === "ArrowRight") move(1);
   };
-  prev.addEventListener("click", () => { current = (current - 1 + items.length) % items.length; render(); });
-  next.addEventListener("click", () => { current = (current + 1) % items.length; render(); });
+  prev.addEventListener("click", () => move(-1));
+  next.addEventListener("click", () => move(1));
   overlay.querySelector(".bazar-lightbox-close").addEventListener("click", close);
   overlay.addEventListener("click", event => { if (event.target === overlay) close(); });
   document.addEventListener("keydown", onKeyDown);
@@ -2060,6 +2081,8 @@ async function showPublicProfile(profileId) {
 }
 let discoverPostOffset = 0;
 let discoverPostRows = [];
+let discoverPhotoItems = [];
+let discoverPhotoPostIds = [];
 async function showDiscover(focusPersonId = null, append = false) {
   const supabase = await supabasePromise;
   const { data: { session } } = await supabase.auth.getSession();
@@ -2083,6 +2106,13 @@ async function showDiscover(focusPersonId = null, append = false) {
     : { data: [], error: null };
   if (profileError) { notify("Profil məlumatları yüklənmədi: " + profileError.message); return; }
   const profileMap = Object.fromEntries((profiles || []).map(profile => [profile.id, profile]));
+  const photoPosts = rows.filter(post => post.media_url && /^https?:\\/\\//i.test(post.media_url) && !/\\.(mp4|webm)(\\?|$)/i.test(post.media_url));
+  discoverPhotoPostIds = photoPosts.map(post => post.id);
+  discoverPhotoItems = photoPosts.map(post => {
+    const profile = profileMap[post.author_id] || {};
+    const author = profile.full_name || profile.username || "BAZAR istifadəçisi";
+    return {src:post.media_url,alt:author + " · " + String(post.caption || "").replace(/^DEMO • /,"")};
+  });
   const cards = (append ? (pageRows || []) : rows).map(post => {
     const profile = profileMap[post.author_id] || {};
     const author = profile.username ? "@" + profile.username : (profile.full_name || "BAZAR üzvü");
@@ -2128,7 +2158,8 @@ async function showDiscover(focusPersonId = null, append = false) {
   content.querySelectorAll(".discover-post-tile:not([data-bound])").forEach(tile => {
     tile.dataset.bound = "1";
     tile.addEventListener("click", () => {
-      window.location.href = window.location.pathname + "?paylasim=" + encodeURIComponent(tile.dataset.discoverPost);
+      const postIndex = discoverPhotoPostIds.indexOf(tile.dataset.discoverPost);
+      if (postIndex >= 0) openBazarImageGallery(discoverPhotoItems, postIndex);
     });
   });
   if (pageRows?.length === 60) {
