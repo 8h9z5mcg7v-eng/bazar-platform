@@ -536,9 +536,10 @@ ensureAuthDialog();
 document.getElementById("registerButton").addEventListener("click", () => openAuth("signup"));
 async function renderSocialFeed(mode = socialFeedMode) {
   socialFeedMode = mode;
-  const supabase = await supabasePromise;
   const feed = document.getElementById("feed");
   if (!feed) return;
+  feed.innerHTML = '<div class="feed-loading" role="status">Paylaşımlar yüklənir...</div>';
+  const supabase = await supabasePromise;
   const userResult = await supabase.auth.getUser();
   const currentUser = userResult.data?.user;
   let followedUserIds = new Set();
