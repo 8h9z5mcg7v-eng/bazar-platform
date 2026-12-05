@@ -2167,7 +2167,7 @@ function openDiscoverPostViewer(items, startIndex = 0) {
     save.disabled=false;
     if(result.error)notify("Yadda saxlamaq olmadı: "+result.error.message);else await refreshEngagement(activePost);
   });
-  viewer.querySelector(".discover-viewer-comment").addEventListener("click",()=>{comments.hidden=false;comments.scrollIntoView({behavior:"smooth",block:"nearest"});commentForm.elements.comment.focus();});
+  viewer.querySelector(".discover-viewer-comment").addEventListener("click",async()=>{comments.hidden=false;comments.id="comments-"+activePost.postId;await loadPostComments(activePost.postId);comments.scrollIntoView({behavior:"smooth",block:"nearest"});commentForm.elements.comment.focus();});
   viewer.querySelector(".discover-viewer-comments-link").addEventListener("click",async()=>{
     comments.hidden=!comments.hidden;
     if(!comments.hidden){comments.id="comments-"+activePost.postId;await loadPostComments(activePost.postId);}
