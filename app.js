@@ -3006,10 +3006,10 @@ async function showProfile() {
       .select("id,full_name,username,avatar_url,bio,role").eq("id", user.id).single());
     if (error) { notify(error.message); return; }
   }
-  const [{count:myFollowers},{count:myFollowing},{data:myPosts,error:myPostsError}] = await Promise.all([
+  const [{count:myFollowers},{count:myFollowing},{data:myPosts,error:myPostsError,count:myPostsCount}] = await Promise.all([
     supabase.from("follows").select("follower_id",{count:"exact",head:true}).eq("following_id",user.id),
     supabase.from("follows").select("following_id",{count:"exact",head:true}).eq("follower_id",user.id),
-    supabase.from("posts").select("id,author_id,caption,media_url,created_at").eq("author_id",user.id).order("created_at",{ascending:false}).limit(120)
+    supabase.from("posts").select("id,author_id,caption,media_url,created_at",{count:"exact"}).eq("author_id",user.id).order("created_at",{ascending:false}).limit(120)
   ]);
   if(myPostsError) console.warn("Own profile posts failed:",myPostsError);
   const ownPosts=myPosts||[];
@@ -3025,7 +3025,7 @@ async function showProfile() {
         <div class="own-profile-main">
           <label class="profile-avatar own-profile-avatar" for="profileAvatarInput">${profile.avatar_url?`<img src="${escapeAttr(profile.avatar_url)}" alt="Profil şəkli">`:(profile.full_name || user.email || "B").trim().charAt(0).toUpperCase()}<input id="profileAvatarInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden></label>
           <div class="profile-summary"><h2>${escapeHtml(profile.full_name || "Adını əlavə et")}</h2><div class="profile-stats own-profile-stats">
-            <span><strong>${ownPosts.length}</strong> paylaşım</span>
+            <span><strong>${myPostsCount ?? ownPosts.length}</strong> paylaşım</span>
             <button type="button" class="profile-stat-link" data-own-follow-list="followers"><strong>${myFollowers||0}</strong> izləyici</button>
             <button type="button" class="profile-stat-link" data-own-follow-list="following"><strong>${myFollowing||0}</strong> izlədiklərin</button>
           </div></div>
@@ -3033,7 +3033,7 @@ async function showProfile() {
         <div class="own-profile-bio"><strong>@${escapeHtml(profile.username || "istifadəçi")}</strong><p>${escapeHtml(profile.bio || "")}</p>${profile.phone_verified?'<span class="seller-verified-badge">✓ Təsdiqlənmiş hesab</span>':""}</div>
         <div class="own-profile-actions"><button type="button" id="editProfileToggle">Profili redaktə et</button><button type="button" id="shareOwnProfile">Profili paylaş</button><button type="button" id="openBlockedUsers" aria-label="Bloklanmış istifadəçilər">♙</button></div>
         <div class="own-profile-tools"><button type="button" id="openSavedPosts">Yadda saxlanılanlar</button><button type="button" id="openSavedProducts">Seçilmiş məhsullar</button></div>
-        <form id="profileForm" class="profile-form own-profile-form" hidden>        <form id="profileForm" class="profile-form">
+        <form id="profileForm" class="profile-form own-profile-form" hidden>
           <label>Ad və soyad<input id="profileName" maxlength="80" required value="${escapeAttr(profile.full_name || "")}" placeholder="Ad və soyad"></label>
           <label>İstifadəçi adı<input id="profileUsername" maxlength="30" value="${escapeAttr(profile.username || "")}" placeholder="məs: vuqar123"></label>
           <label>Haqqımda<textarea id="profileBio" maxlength="300" rows="4" placeholder="Özün haqqında qısa məlumat yaz...">${escapeHtml(profile.bio || "")}</textarea></label>
