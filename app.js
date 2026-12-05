@@ -1051,7 +1051,7 @@ async function showAdminPanel() {
     supabase.from("order_issues").select("id,order_id,reporter_id,issue_type,description,status,seller_response,created_at,orders(products(name))").order("created_at",{ascending:false}).limit(100),
     supabase.from("order_issue_events").select("id,issue_id,actor_id,event_type,previous_status,new_status,note,created_at").order("created_at",{ascending:false}).limit(500),
     supabase.from("user_report_events").select("id,report_id,actor_id,previous_status,new_status,created_at").order("created_at",{ascending:false}).limit(500),
-    supabase.from("admin_decision_events").select("id,entity_type,entity_id,actor_id,previous_status,new_status,created_at").order("created_at",{ascending:false}).limit(50)
+    supabase.from("admin_decision_events").select("id,entity_type,entity_id,actor_id,previous_status,new_status,reason,created_at").order("created_at",{ascending:false}).limit(50)
   ]);
   if (shopsError || productsError || shopRisksError || productRisksError || reportsError || flaggedPostsError || flaggedCommentsError || accountFlagsError || orderIssuesError || orderIssueEventsError || reportEventsError || decisionEventsError) {
     target.innerHTML = '<div class="empty-card">Müraciətləri yükləmək olmadı: ' + escapeHtml((shopsError || productsError || shopRisksError || productRisksError || reportsError || flaggedPostsError || flaggedCommentsError || accountFlagsError || orderIssuesError || orderIssueEventsError || reportEventsError || decisionEventsError).message) + '</div>';
@@ -1085,7 +1085,7 @@ async function showAdminPanel() {
   const decisionActorMap=Object.fromEntries((decisionActors||[]).map(person=>[person.id,person.full_name||person.username||"Administrator"]));
   const decisionEntityMap={...(Object.fromEntries((decisionShops||[]).map(item=>["shop:"+item.id,item.name]))),...(Object.fromEntries((decisionProducts||[]).map(item=>["product:"+item.id,item.name])))};
   const decisionStatusLabels={pending:"Gözləyirdi",approved:"Təsdiqləndi",rejected:"Rədd edildi"};
-  const decisionHistoryMarkup=(decisionEvents||[]).map(event=>'<article class="seller-product admin-request"><div><strong>'+(event.entity_type==="shop"?"Mağaza":"Məhsul")+': '+escapeHtml(decisionEntityMap[event.entity_type+":"+event.entity_id]||"Silinmiş və ya tapılmayan qeyd")+'</strong><small>'+escapeHtml(decisionStatusLabels[event.previous_status]||event.previous_status)+' → '+escapeHtml(decisionStatusLabels[event.new_status]||event.new_status)+'</small><small>Qərar verən: '+escapeHtml(decisionActorMap[event.actor_id]||"Administrator")+' · '+new Date(event.created_at).toLocaleString("az-AZ")+'</small></div></article>').join("")||'<p class="muted">Hələ mağaza və məhsul qərarı yoxdur.</p>';
+  const decisionHistoryMarkup=(decisionEvents||[]).map(event=>'<article class="seller-product admin-request"><div><strong>'+(event.entity_type==="shop"?"Mağaza":"Məhsul")+': '+escapeHtml(decisionEntityMap[event.entity_type+":"+event.entity_id]||"Silinmiş və ya tapılmayan qeyd")+'</strong><small>'+escapeHtml(decisionStatusLabels[event.previous_status]||event.previous_status)+' → '+escapeHtml(decisionStatusLabels[event.new_status]||event.new_status)+'</small><small>Qərar verən: '+escapeHtml(decisionActorMap[event.actor_id]||"Administrator")+' · '+new Date(event.created_at).toLocaleString("az-AZ")+'</small>'+(event.reason?'<p class="muted">Səbəb: '+escapeHtml(event.reason)+'</p>':'')+'</div></article>').join("")||'<p class="muted">Hələ mağaza və məhsul qərarı yoxdur.</p>';
   const ownerMap = Object.fromEntries((owners || []).map(p => [p.id,p.full_name || "İstifadəçi"]));
   const shopMap = Object.fromEntries((productShops || []).map(s => [s.id,s.name]));
   const shopRiskMap=Object.fromEntries((shopRisks||[]).map(row=>[row.shop_id,row]));
@@ -1209,7 +1209,9 @@ async function showAdminPanel() {
     const id = button.dataset.shopApprove || button.dataset.shopReject;
     const status = button.dataset.shopApprove ? "approved" : "rejected";
     button.disabled = true;
-    const { error } = await supabase.from("shops").update({status}).eq("id",id);
+    const reason=window.prompt("Qərarın səbəbini yaz (5–500 simvol):");
+    if(reason===null){button.disabled=false;return;}
+    const { error } = await supabase.rpc("admin_decide_marketplace_item",{p_entity_type:"shop",p_entity_id:id,p_status:status,p_reason:reason.trim()});
     if (error) { notify("Mağaza statusu dəyişmədi: " + error.message); button.disabled = false; }
     else { notify(status === "approved" ? "Mağaza təsdiqləndi və tarixçəyə yazıldı." : "Mağaza rədd edildi və tarixçəyə yazıldı."); await showAdminPanel(); }
   }));
@@ -1217,7 +1219,9 @@ async function showAdminPanel() {
     const id = button.dataset.productApprove || button.dataset.productReject;
     const status = button.dataset.productApprove ? "approved" : "rejected";
     button.disabled = true;
-    const { error } = await supabase.from("products").update({status}).eq("id",id);
+    const reason=window.prompt("Qərarın səbəbini yaz (5–500 simvol):");
+    if(reason===null){button.disabled=false;return;}
+    const { error } = await supabase.rpc("admin_decide_marketplace_item",{p_entity_type:"product",p_entity_id:id,p_status:status,p_reason:reason.trim()});
     if (error) { notify("Məhsul statusu dəyişmədi: " + error.message); button.disabled = false; }
     else { notify(status === "approved" ? "Məhsul təsdiqləndi və tarixçəyə yazıldı." : "Məhsul rədd edildi və tarixçəyə yazıldı."); await showAdminPanel(); }
   }));
