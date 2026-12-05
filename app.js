@@ -650,7 +650,7 @@ async function showSellerCabinet() {
   let productRows = [];
   let sellerStatsHtml = "";
   if (shop.status === "approved") {
-    const { data: shopProductIds, error: idsError } = await supabase.from("products").select("id").eq("shop_id", shop.id);
+    const { data: shopProductIds, error: idsError } = await supabase.from("products").select("id,name").eq("shop_id", shop.id);
     if (idsError) notify("Məhsul siyahısı statistikaya yüklənmədi: " + idsError.message);
     const productIds = (shopProductIds || []).map(product => product.id);
     let orderRows = [];
@@ -666,7 +666,7 @@ async function showSellerCabinet() {
     const completedRevenue = completedRows.reduce((sum, order) => sum + Number(order.total || 0), 0);
     const productSales = new Map();
     completedRows.forEach(order => productSales.set(order.product_id, (productSales.get(order.product_id) || 0) + Number(order.quantity || 0)));
-    const topProducts = [...productSales.entries()].sort((a,b) => b[1]-a[1]).slice(0,3).map(([productId, units]) => { const product = productRows.find(item => item.id === productId); return product ? '<li><span>' + escapeHtml(product.name) + '</span><strong>' + units + ' ədəd</strong></li>' : ""; }).filter(Boolean).join("");
+    const topProducts = [...productSales.entries()].sort((a,b) => b[1]-a[1]).slice(0,3).map(([productId, units]) => { const product = (shopProductIds || []).find(item => item.id === productId); return product ? '<li><span>' + escapeHtml(product.name) + '</span><strong>' + units + ' ədəd</strong></li>' : ""; }).filter(Boolean).join("");
     sellerStatsHtml = '<section class="seller-card"><h3>Satış statistikası</h3><div class="seller-stats-grid">' +
       '<div class="seller-stat"><span>Ümumi sifariş</span><strong>' + orderRows.length + '</strong></div>' +
       '<div class="seller-stat"><span>Gözləyən</span><strong>' + pendingCount + '</strong></div>' +
@@ -675,7 +675,7 @@ async function showSellerCabinet() {
       '<div class="seller-stat seller-stat-highlight"><span>Təsdiqlənmiş satış</span><strong>' + completedRevenue.toFixed(2) + ' AZN</strong></div>' +
       '<div class="seller-stat"><span>Satılan məhsul</span><strong>' + completedUnits + ' ədəd</strong></div></div>' +
       '<h4>Ən çox satılan məhsullar</h4>' + (topProducts ? '<ol class="seller-top-products">' + topProducts + '</ol>' : '<p class="muted">Tamamlanmış satış yoxdur.</p>') +
-      '<p class="muted seller-stats-note">Məbləğ yalnız tamamlanmış sifarişlər əsasında hesablanır; komissiya və çatdırılma xərcləri çıxılmayıb.</p></section>';
+      '<p class="muted seller-stats-note">Son 500 sifariş üzrə hesablanır. Məbləğ yalnız tamamlanmış sifarişlərdir; komissiya və çatdırılma xərcləri çıxılmayıb.</p></section>';
   }
   if (shop.status === "approved") {
     const { data, error: productError } = await supabase.from("products")
