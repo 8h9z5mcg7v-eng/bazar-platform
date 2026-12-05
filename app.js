@@ -140,7 +140,11 @@ function setAuthMode(mode) {
   document.getElementById("authError").textContent = "";
 }
 function openAuth(mode = "login") {
-  
+  ensureAuthDialog();
+  setAuthMode(mode);
+  document.getElementById("authDialog").showModal();
+}
+
 async function renderHomeHighlights() {
   const target = document.getElementById("homeHighlights");
   if (!target) return;
@@ -176,10 +180,6 @@ async function renderHomeHighlights() {
   }
 }
 
-ensureAuthDialog();
-  setAuthMode(mode);
-  document.getElementById("authDialog").showModal();
-}
 async function syncProfile(user) {
   const supabase = await supabasePromise;
   const { data: existing, error: readError } = await supabase.from("profiles").select("id,full_name,role").eq("id", user.id).maybeSingle();
