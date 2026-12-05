@@ -1039,7 +1039,7 @@ async function showAdminPanel() {
   content.innerHTML = '<div class="seller-page"><div class="section-heading"><div><h2>Admin paneli</h2><p class="muted">Mağaza və məhsul müraciətlərini idarə et</p></div><button class="text-btn" id="adminBack">← Ana səhifə</button></div><div id="adminContent"><p class="muted">Müraciətlər yüklənir...</p></div></div>';
   document.getElementById("adminBack").addEventListener("click", () => location.reload());
   const target = document.getElementById("adminContent");
-  const [{ data: shops, error: shopsError }, { data: products, error: productsError }, {data: shopRisks, error: shopRisksError}, {data: productRisks, error: productRisksError}, {data: reports, error: reportsError}, {data: flaggedPosts, error: flaggedPostsError}, {data: flaggedComments, error: flaggedCommentsError}, {data: accountFlags, error: accountFlagsError}, {data: orderIssues, error: orderIssuesError}, {data: orderIssueEvents, error: orderIssueEventsError}, {data: reportEvents, error: reportEventsError}] = await Promise.all([
+  const [{ data: shops, error: shopsError }, { data: products, error: productsError }, {data: shopRisks, error: shopRisksError}, {data: productRisks, error: productRisksError}, {data: reports, error: reportsError}, {data: flaggedPosts, error: flaggedPostsError}, {data: flaggedComments, error: flaggedCommentsError}, {data: accountFlags, error: accountFlagsError}, {data: orderIssues, error: orderIssuesError}, {data: orderIssueEvents, error: orderIssueEventsError}, {data: reportEvents, error: reportEventsError}, {data: decisionEvents, error: decisionEventsError}] = await Promise.all([
     supabase.from("shops").select("id,owner_id,name,description,status,created_at").eq("status","pending").order("created_at",{ascending:true}),
     supabase.from("products").select("id,shop_id,name,price,category,status,created_at").eq("status","pending").order("created_at",{ascending:true}),
     supabase.from("shop_risk_assessments").select("shop_id,risk_level,risk_reasons,checked_at"),
@@ -1050,10 +1050,11 @@ async function showAdminPanel() {
     supabase.from("user_account_flags").select("id,user_id,report_count,distinct_reporters,details,status,updated_at").order("updated_at",{ascending:false}).limit(100),
     supabase.from("order_issues").select("id,order_id,reporter_id,issue_type,description,status,seller_response,created_at,orders(products(name))").order("created_at",{ascending:false}).limit(100),
     supabase.from("order_issue_events").select("id,issue_id,actor_id,event_type,previous_status,new_status,note,created_at").order("created_at",{ascending:false}).limit(500),
-    supabase.from("user_report_events").select("id,report_id,actor_id,previous_status,new_status,created_at").order("created_at",{ascending:false}).limit(500)
+    supabase.from("user_report_events").select("id,report_id,actor_id,previous_status,new_status,created_at").order("created_at",{ascending:false}).limit(500),
+    supabase.from("admin_decision_events").select("id,entity_type,entity_id,actor_id,previous_status,new_status,created_at").order("created_at",{ascending:false}).limit(50)
   ]);
   if (shopsError || productsError || shopRisksError || productRisksError || reportsError || flaggedPostsError || flaggedCommentsError || accountFlagsError || orderIssuesError || orderIssueEventsError) {
-    target.innerHTML = '<div class="empty-card">Müraciətləri yükləmək olmadı: ' + escapeHtml((shopsError || productsError || shopRisksError || productRisksError || reportsError || flaggedPostsError || flaggedCommentsError || accountFlagsError || orderIssuesError || orderIssueEventsError || reportEventsError).message) + '</div>';
+    target.innerHTML = '<div class="empty-card">Müraciətləri yükləmək olmadı: ' + escapeHtml((shopsError || productsError || shopRisksError || productRisksError || reportsError || flaggedPostsError || flaggedCommentsError || accountFlagsError || orderIssuesError || orderIssueEventsError || reportEventsError || decisionEventsError).message) + '</div>';
     return;
   }
   const ownerIds = [...new Set((shops || []).map(s => s.owner_id))];
@@ -1073,6 +1074,18 @@ async function showAdminPanel() {
   const moderationUserIds=[...new Set([...(flaggedPosts||[]).map(row=>row.author_id),...(flaggedComments||[]).map(row=>row.user_id)])];
   const {data:moderationPeople}=moderationUserIds.length?await supabase.from("profiles").select("id,full_name,username").in("id",moderationUserIds):{data:[]};
   const moderationPeopleMap=Object.fromEntries((moderationPeople||[]).map(person=>[person.id,person.full_name||person.username||"İstifadəçi"]));
+  const decisionActorIds=[...new Set((decisionEvents||[]).map(event=>event.actor_id).filter(Boolean))];
+  const decisionShopIds=[...new Set((decisionEvents||[]).filter(event=>event.entity_type==="shop").map(event=>event.entity_id))];
+  const decisionProductIds=[...new Set((decisionEvents||[]).filter(event=>event.entity_type==="product").map(event=>event.entity_id))];
+  const [{data:decisionActors},{data:decisionShops},{data:decisionProducts}]=await Promise.all([
+    decisionActorIds.length?supabase.from("profiles").select("id,full_name,username").in("id",decisionActorIds):Promise.resolve({data:[]}),
+    decisionShopIds.length?supabase.from("shops").select("id,name").in("id",decisionShopIds):Promise.resolve({data:[]}),
+    decisionProductIds.length?supabase.from("products").select("id,name").in("id",decisionProductIds):Promise.resolve({data:[]})
+  ]);
+  const decisionActorMap=Object.fromEntries((decisionActors||[]).map(person=>[person.id,person.full_name||person.username||"Administrator"]));
+  const decisionEntityMap={...(Object.fromEntries((decisionShops||[]).map(item=>["shop:"+item.id,item.name]))),...(Object.fromEntries((decisionProducts||[]).map(item=>["product:"+item.id,item.name])))};
+  const decisionStatusLabels={pending:"Gözləyirdi",approved:"Təsdiqləndi",rejected:"Rədd edildi"};
+  const decisionHistoryMarkup=(decisionEvents||[]).map(event=>'<article class="seller-product admin-request"><div><strong>'+(event.entity_type==="shop"?"Mağaza":"Məhsul")+': '+escapeHtml(decisionEntityMap[event.entity_type+":"+event.entity_id]||"Silinmiş və ya tapılmayan qeyd")+'</strong><small>'+escapeHtml(decisionStatusLabels[event.previous_status]||event.previous_status)+' → '+escapeHtml(decisionStatusLabels[event.new_status]||event.new_status)+'</small><small>Qərar verən: '+escapeHtml(decisionActorMap[event.actor_id]||"Administrator")+' · '+new Date(event.created_at).toLocaleString("az-AZ")+'</small></div></article>').join("")||'<p class="muted">Hələ mağaza və məhsul qərarı yoxdur.</p>';
   const ownerMap = Object.fromEntries((owners || []).map(p => [p.id,p.full_name || "İstifadəçi"]));
   const shopMap = Object.fromEntries((productShops || []).map(s => [s.id,s.name]));
   const shopRiskMap=Object.fromEntries((shopRisks||[]).map(row=>[row.shop_id,row]));
@@ -1145,7 +1158,7 @@ async function showAdminPanel() {
     return '<article class="seller-product admin-request"><div><strong>'+escapeHtml(isPost?"Paylaşım":"Şərh")+' · '+escapeHtml(moderationUserIds.length?moderationPeopleMap[authorId]||"İstifadəçi":"İstifadəçi")+'</strong><small>'+escapeHtml(label)+' · '+escapeHtml(item.moderation_reason||"Avtomatik yoxlama")+'</small><p>'+escapeHtml(body.slice(0,500))+'</p><small>'+new Date(item.created_at).toLocaleString("az-AZ")+'</small></div><div class="admin-actions"><button class="primary-btn" data-moderation-approve="'+escapeAttr(id)+'" data-moderation-type="'+type+'">Təsdiqlə</button><button class="outline-btn" data-moderation-hide="'+escapeAttr(id)+'" data-moderation-type="'+type+'">Gizlət</button></div></article>';
   }).join(""):'<p class="muted">Yoxlama gözləyən məzmun yoxdur.</p>';
   const autoModerationMarkup='<section class="seller-card"><h3>Avtomatik aşkarlanan paylaşım və şərhlər ('+((flaggedPosts||[]).length+(flaggedComments||[]).length)+')</h3><p class="muted">Sistem yalnız şübhəli məzmunu yoxlamaya göndərir; qərarı administrator verir.</p>'+moderationMarkup(flaggedPosts||[],"post")+moderationMarkup(flaggedComments||[],"comment")+'</section>';
-  target.innerHTML = '<section class="seller-card"><h3>Mağaza müraciətləri (' + (shops || []).length + ')</h3>' + shopMarkup + '</section><section class="seller-card"><h3>Məhsul müraciətləri (' + (products || []).length + ')</h3>' + productMarkup + '</section><section class="seller-card"><h3>Şübhəli hesab siqnalları ('+(accountFlags||[]).length+')</h3>'+accountFlagMarkup+'</section>'+autoModerationMarkup+'<section class="seller-card"><h3>İstifadəçi şikayətləri ('+(reports||[]).length+')</h3>'+reportPrioritySummary+reportMarkup+'</section><section class="seller-card"><h3>Çatdırılma problemi müraciətləri ('+(orderIssues||[]).length+')</h3>'+orderIssueMarkup+'</section>';
+  target.innerHTML = '<section class="seller-card"><h3>Mağaza müraciətləri (' + (shops || []).length + ')</h3>' + shopMarkup + '</section><section class="seller-card"><h3>Məhsul müraciətləri (' + (products || []).length + ')</h3>' + productMarkup + '</section><section class="seller-card"><h3>Şübhəli hesab siqnalları ('+(accountFlags||[]).length+')</h3>'+accountFlagMarkup+'</section>'+autoModerationMarkup+'<section class="seller-card"><h3>İstifadəçi şikayətləri ('+(reports||[]).length+')</h3>'+reportPrioritySummary+reportMarkup+'</section><section class="seller-card"><h3>Çatdırılma problemi müraciətləri ('+(orderIssues||[]).length+')</h3>'+orderIssueMarkup+'</section><section class="seller-card"><h3>Mağaza və məhsul qərarlarının tarixçəsi</h3>'+decisionHistoryMarkup+'</section>';
   target.querySelectorAll("[data-account-flag-status]").forEach(select=>select.addEventListener("change",async()=>{
     const previous=select.dataset.previous||"open";select.disabled=true;
     const {error:updateError}=await supabase.from("user_account_flags").update({status:select.value}).eq("id",select.dataset.accountFlagStatus);
@@ -1198,7 +1211,7 @@ async function showAdminPanel() {
     button.disabled = true;
     const { error } = await supabase.from("shops").update({status}).eq("id",id);
     if (error) { notify("Mağaza statusu dəyişmədi: " + error.message); button.disabled = false; }
-    else { notify(status === "approved" ? "Mağaza təsdiqləndi." : "Mağaza rədd edildi."); await showAdminPanel(); }
+    else { notify(status === "approved" ? "Mağaza təsdiqləndi və tarixçəyə yazıldı." : "Mağaza rədd edildi və tarixçəyə yazıldı."); await showAdminPanel(); }
   }));
   target.querySelectorAll("[data-product-approve],[data-product-reject]").forEach(button => button.addEventListener("click", async () => {
     const id = button.dataset.productApprove || button.dataset.productReject;
@@ -1206,7 +1219,7 @@ async function showAdminPanel() {
     button.disabled = true;
     const { error } = await supabase.from("products").update({status}).eq("id",id);
     if (error) { notify("Məhsul statusu dəyişmədi: " + error.message); button.disabled = false; }
-    else { notify(status === "approved" ? "Məhsul təsdiqləndi." : "Məhsul rədd edildi."); await showAdminPanel(); }
+    else { notify(status === "approved" ? "Məhsul təsdiqləndi və tarixçəyə yazıldı." : "Məhsul rədd edildi və tarixçəyə yazıldı."); await showAdminPanel(); }
   }));
 }
 
