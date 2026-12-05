@@ -702,7 +702,7 @@ async function showSellerCabinet() {
   }
   if (shop.status === "approved") {
     const { data, error: productError } = await supabase.from("products")
-      .select("id,name,description,price,category,status,created_at,image_url,image_urls").eq("shop_id", shop.id).order("created_at", { ascending: false });
+      .select("id,name,description,price,category,status,created_at,image_url,image_urls,stock").eq("shop_id", shop.id).order("created_at", { ascending: false });
     if (productError) { notify("Məhsulları yükləmək olmadı: " + productError.message); return; }
     productRows = data || [];
   }
@@ -730,14 +730,14 @@ async function showSellerCabinet() {
       <form id="productForm" class="seller-form">
         <label>Məhsulun adı<input id="productName" maxlength="120" required placeholder="Məs: Qadın çantası"></label>
         <label>Kateqoriya<select id="productCategory"><option value="">Kateqoriya seç</option><option>Geyim və moda</option><option>Elektronika</option><option>Telefon və aksesuar</option><option>Ev və məişət</option><option>Gözəllik və sağlamlıq</option><option>Uşaq və oyuncaq</option><option>İdman və istirahət</option><option>Ərzaq</option><option>Avtomobil</option><option>Kitab və dəftərxana</option><option>Zərgərlik</option><option>Digər</option></select></label>
-        <label>Qiymət (AZN)<input id="productPrice" type="number" min="0.01" step="0.01" required placeholder="25.00"></label>
+        <label>Qiymət (AZN)<input id="productPrice" type="number" min="0.01" step="0.01" required placeholder="25.00"></label><label>Başlanğıc stok (ədəd)<input id="productStock" type="number" min="0" max="1000000" step="1" required value="0"></label>
         <label>Məhsul şəkilləri (maksimum 5)<input id="productImageFile" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple></label><label>Əsas şəkil linki (istəyə görə)<input id="productImage" type="url" placeholder="https://..."></label><p class="muted">Telefon qalereyasından 5-ə qədər şəkil seçə bilərsən. Hər şəkil maksimum 10 MB.</p><div id="productImagePreview" class="product-image-preview" aria-live="polite"></div>
         <label>Təsvir<textarea id="productDescription" rows="3" maxlength="1000" placeholder="Məhsul haqqında məlumat"></textarea></label>
         <button class="primary-btn" id="addProduct" type="submit">Məhsulu yoxlamaya göndər</button><p id="productMessage" class="profile-message" role="status"></p>
       </form></section>
       <section class="seller-card"><h3>Məhsullarım</h3>${productRows.length ? productRows.map(p => {
         const urls = [...new Set([...(Array.isArray(p.image_urls) ? p.image_urls : []), p.image_url].filter(url => typeof url === "string" && (url.startsWith("https://") || url.startsWith("http://"))))].slice(0,5);
-        return `<div class="seller-product seller-product-manage"><div class="seller-product-main">${urls.length ? '<div class="seller-product-thumbs">' + urls.map(url => '<img src="' + escapeAttr(url) + '" alt="Məhsul şəkli">').join("") + '</div>' : '<div class="seller-product-no-image">Şəkil yoxdur</div>'}<div><strong>${escapeHtml(p.name)}</strong><small>${Number(p.price).toFixed(2)} AZN · ${urls.length} şəkil</small></div></div><div class="seller-product-tools"><span class="seller-status ${p.status === "approved" ? "approved" : ""}">${p.status === "approved" ? "Aktiv" : p.status === "rejected" ? "Rədd edilib" : "Yoxlanılır"}</span><button type="button" class="outline-btn" data-product-edit-toggle="${escapeAttr(p.id)}">Məlumatları redaktə et</button><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden data-product-image-input="${escapeAttr(p.id)}"><button type="button" class="outline-btn" data-product-image-replace="${escapeAttr(p.id)}">Şəkilləri dəyiş</button>${urls.length ? '<button type="button" class="outline-btn danger-btn" data-product-image-clear="' + escapeAttr(p.id) + '">Şəkilləri sil</button>' : ''}</div><form class="seller-product-edit-form" data-product-edit-form="${escapeAttr(p.id)}" hidden><label>Məhsulun adı<input name="name" maxlength="120" required value="${escapeAttr(p.name)}"></label><label>Qiymət (AZN)<input name="price" type="number" min="0.01" max="100000000" step="0.01" required value="${Number(p.price)}"></label><label>Kateqoriya<select name="category"><option value="">Kateqoriya seç</option>${["Geyim və moda","Elektronika","Telefon və aksesuar","Ev və məişət","Gözəllik və sağlamlıq","Uşaq və oyuncaq","İdman və istirahət","Ərzaq","Avtomobil","Kitab və dəftərxana","Zərgərlik","Digər"].map(category => '<option value="' + escapeAttr(category) + '"' + (p.category === category ? " selected" : "") + '>' + escapeHtml(category) + '</option>').join("")}</select></label><label>Təsvir<textarea name="description" rows="3" maxlength="1000">${escapeHtml(p.description || "")}</textarea></label><button type="submit" class="primary-btn">Dəyişiklikləri yadda saxla</button><button type="button" class="outline-btn" data-product-edit-cancel="${escapeAttr(p.id)}">Ləğv et</button><p class="profile-message" role="status"></p></form></div>`;
+        return `<div class="seller-product seller-product-manage"><div class="seller-product-main">${urls.length ? '<div class="seller-product-thumbs">' + urls.map(url => '<img src="' + escapeAttr(url) + '" alt="Məhsul şəkli">').join("") + '</div>' : '<div class="seller-product-no-image">Şəkil yoxdur</div>'}<div><strong>${escapeHtml(p.name)}</strong><small>${Number(p.price).toFixed(2)} AZN · Stok: ${p.stock === null ? "qeyd edilməyib" : Number(p.stock) + " ədəd"} · ${urls.length} şəkil</small></div></div><div class="seller-product-tools"><span class="seller-status ${p.status === "approved" ? "approved" : ""}">${p.status === "approved" ? "Aktiv" : p.status === "rejected" ? "Rədd edilib" : "Yoxlanılır"}</span><button type="button" class="outline-btn" data-product-edit-toggle="${escapeAttr(p.id)}">Məlumatları redaktə et</button><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden data-product-image-input="${escapeAttr(p.id)}"><button type="button" class="outline-btn" data-product-image-replace="${escapeAttr(p.id)}">Şəkilləri dəyiş</button>${urls.length ? '<button type="button" class="outline-btn danger-btn" data-product-image-clear="' + escapeAttr(p.id) + '">Şəkilləri sil</button>' : ''}</div><form class="seller-product-edit-form" data-product-edit-form="${escapeAttr(p.id)}" hidden><label>Məhsulun adı<input name="name" maxlength="120" required value="${escapeAttr(p.name)}"></label><label>Qiymət (AZN)<input name="price" type="number" min="0.01" max="100000000" step="0.01" required value="${Number(p.price)}"></label><label>Stok (ədəd)<input name="stock" type="number" min="0" max="1000000" step="1" required value="${p.stock === null ? 0 : Number(p.stock)}"></label><label>Kateqoriya<select name="category"><option value="">Kateqoriya seç</option>${["Geyim və moda","Elektronika","Telefon və aksesuar","Ev və məişət","Gözəllik və sağlamlıq","Uşaq və oyuncaq","İdman və istirahət","Ərzaq","Avtomobil","Kitab və dəftərxana","Zərgərlik","Digər"].map(category => '<option value="' + escapeAttr(category) + '"' + (p.category === category ? " selected" : "") + '>' + escapeHtml(category) + '</option>').join("")}</select></label><label>Təsvir<textarea name="description" rows="3" maxlength="1000">${escapeHtml(p.description || "")}</textarea></label><button type="submit" class="primary-btn">Dəyişiklikləri yadda saxla</button><button type="button" class="outline-btn" data-product-edit-cancel="${escapeAttr(p.id)}">Ləğv et</button><p class="profile-message" role="status"></p></form></div>`;
       }).join("") : '<p class="muted">Hələ məhsul əlavə etməmisən.</p>'}</section>` : ""}
     </div>`;
   document.getElementById("sellerBack").addEventListener("click", () => location.reload());
@@ -784,7 +784,8 @@ async function showSellerCabinet() {
       const price = Number(values.get("price"));
       const category = String(values.get("category") || "").trim();
       const description = String(values.get("description") || "").trim();
-      if (name.length < 2 || name.length > 120 || !Number.isFinite(price) || price <= 0 || price > 100000000 || description.length > 1000) {
+      const stock = Number(values.get("stock"));
+      if (name.length < 2 || name.length > 120 || !Number.isFinite(price) || price <= 0 || price > 100000000 || !Number.isInteger(stock) || stock < 0 || stock > 1000000 || description.length > 1000) {
         message.textContent = "Məlumatları düzgün daxil et.";
         return;
       }
@@ -803,7 +804,9 @@ async function showSellerCabinet() {
         button.textContent = "Dəyişiklikləri yadda saxla";
         return;
       }
-      notify("Məlumatlar yeniləndi; məhsul yenidən yoxlamaya göndərildi.");
+      const { error: stockError } = await supabase.rpc("update_bazar_product_stock", { p_product_id: form.dataset.productEditForm, p_stock: stock });
+      if (stockError) { message.textContent = "Məhsul məlumatı yeniləndi, stok saxlanmadı: " + stockError.message; button.disabled = false; button.textContent = "Dəyişiklikləri yadda saxla"; return; }
+      notify("Məlumatlar və stok yeniləndi; məhsul yenidən yoxlamaya göndərildi.");
       await showSellerCabinet();
     });
   });
@@ -861,10 +864,11 @@ async function showSellerCabinet() {
     const message = document.getElementById("productMessage");
     const name = document.getElementById("productName").value.trim();
     const price = Number(document.getElementById("productPrice").value);
+    const stock = Number(document.getElementById("productStock").value);
     let image_url = document.getElementById("productImage").value.trim();
     const imageFiles = Array.from(document.getElementById("productImageFile").files || []);
     if (imageFiles.length > 5) { message.textContent = "Maksimum 5 şəkil seçə bilərsən."; return; }
-    if (!name || !Number.isFinite(price) || price <= 0) { message.textContent = "Məhsul adı və düzgün qiymət daxil et."; return; }
+    if (!name || !Number.isFinite(price) || price <= 0 || !Number.isInteger(stock) || stock < 0 || stock > 1000000) { message.textContent = "Məhsul adı, qiymət və düzgün stok miqdarı daxil et."; return; }
     button.disabled = true; button.textContent = "Göndərilir...";
     let image_urls = [];
     let insertError = null;
@@ -877,7 +881,7 @@ async function showSellerCabinet() {
       message.textContent = "Şəkil yüklənmədi: " + uploadError.message; return;
     }
     const { error: productInsertError } = await supabase.from("products").insert({
-      shop_id: shop.id, name, price, category: document.getElementById("productCategory").value.trim() || null,
+      shop_id: shop.id, name, price, stock, category: document.getElementById("productCategory").value.trim() || null,
       image_url: image_url || null, image_urls, description: document.getElementById("productDescription").value.trim() || null, status: "pending"
     });
     insertError = productInsertError;
@@ -983,7 +987,7 @@ async function showCart() {
   document.getElementById("cartBack").addEventListener("click", showMarket);
   const target = document.getElementById("cartContent");
   const { data: items, error } = await supabase.from("cart_items")
-    .select("product_id,quantity,products(id,name,price,image_url,status,shops(name,status))")
+    .select("product_id,quantity,products(id,name,price,stock,image_url,status,shops(name,status))")
     .eq("user_id", session.user.id).order("created_at", { ascending: false });
   if (error) { target.textContent = "Səbəti yükləmək olmadı: " + error.message; return; }
   if (!items?.length) {
@@ -1225,7 +1229,7 @@ async function showMarket() {
     }));
   }
   const { data: products, error } = await supabase.from("products")
-    .select("id,name,description,price,image_url,image_urls,category,shops(id,name,owner_id)")
+    .select("id,name,description,price,stock,image_url,image_urls,category,shops(id,name,owner_id)")
     .eq("status", "approved").order("created_at", { ascending: false }).limit(100);
   if (error) {
     grid.innerHTML = '<div class="empty-card"><h3>Məhsullar yüklənmədi</h3><p>Bir az sonra yenidən yoxla.</p></div>';
@@ -1321,7 +1325,7 @@ async function showMarketShop(shopId) {
   document.getElementById("shopMarketBack").addEventListener("click", () => showMarket());
   const [{ data: shop, error: shopError }, { data: products, error: productsError }] = await Promise.all([
     supabase.from("shops").select("id,name,description,logo_url,cover_url,owner_id").eq("id", shopId).eq("status", "approved").maybeSingle(),
-    supabase.from("products").select("id,name,description,price,image_url,image_urls,category").eq("shop_id", shopId).eq("status", "approved").order("created_at", { ascending: false }).limit(100)
+    supabase.from("products").select("id,name,description,price,stock,image_url,image_urls,category").eq("shop_id", shopId).eq("status", "approved").order("created_at", { ascending: false }).limit(100)
   ]);
   const target = document.getElementById("shopMarketProducts");
   if (shopError || !shop) { target.innerHTML = '<div class="empty-card"><p>Mağaza tapılmadı və ya artıq aktiv deyil.</p></div>'; return; }
@@ -1773,7 +1777,7 @@ async function showSavedProducts() {
   if (error) { target.textContent = "Seçilmiş məhsullar yüklənmədi: " + error.message; return; }
   if (!saved?.length) { target.innerHTML = '<div class="empty-card"><h3>Hələ məhsul saxlamamısan</h3><p>BAZAR bazarında ♡ Saxla düyməsi ilə məhsulları bu siyahıya əlavə edə bilərsən.</p></div>'; return; }
   const ids = saved.map(row => row.product_id);
-  const { data: products, error: productsError } = await supabase.from("products").select("id,name,price,image_url,category,shops(name)").in("id", ids).eq("status", "approved");
+  const { data: products, error: productsError } = await supabase.from("products").select("id,name,price,stock,image_url,category,shops(name)").in("id", ids).eq("status", "approved");
   if (productsError) { target.textContent = "Məhsullar yüklənmədi: " + productsError.message; return; }
   const map = new Map((products || []).map(product => [product.id, product]));
   const ordered = ids.map(id => map.get(id)).filter(Boolean);
