@@ -580,3 +580,7 @@
 .home-highlight-loading,.home-highlight-empty{grid-column:1/-1;padding:18px;border:1px dashed #e3e8ed;border-radius:13px;background:#fff;color:#8994a2;font-size:12px;text-align:center}
 .home-highlight-empty button{margin-left:5px;border:0;background:transparent;color:#e66b3e;font-weight:750}
 @media(max-width:760px){.home-picks{grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}.home-product-info{padding:9px}.home-product-info strong{font-size:10px}.home-picks-section{margin:20px 0 24px}}
+
+
+/* Prevent demo-content flash while the real home feed loads */
+.feed-loading{min-height:180px;display:grid;place-items:center;padding:28px;border:1px solid #edf0f3;border-radius:16px;background:#fff;color:#7b8794;font-size:13px}
