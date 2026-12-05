@@ -374,3 +374,14 @@
 .order-issue-reply{margin-top:10px;padding:10px;border-radius:10px;background:rgba(100,116,139,.08)}
 .order-issue-reply p{margin-bottom:0}
 @media(max-width:600px){.order-issue-details,.order-issue-panel{padding:12px}.order-issue-heading{align-items:flex-start}}
+
+
+/* Admin order issue decision history */
+.order-issue-history{display:grid;gap:8px;margin-top:12px;padding-top:10px;border-top:1px solid var(--border-color,#e5e7eb)}
+.order-issue-history>strong{font-size:13px}
+.order-issue-event{padding:9px 10px;border-radius:10px;background:rgba(100,116,139,.07);display:grid;gap:3px}
+.order-issue-event>span{font-size:13px;font-weight:700}
+.order-issue-event>small{font-size:11px;color:var(--muted,#64748b)}
+.order-issue-event>p{margin:3px 0 0;font-size:13px;overflow-wrap:anywhere}
+.admin-actions textarea[data-order-issue-note]{width:100%;max-width:260px;min-height:58px;padding:9px 10px;border:1px solid var(--border-color,#d8dce3);border-radius:9px;font:inherit;font-size:12px;resize:vertical;background:var(--input-bg,#fff);color:inherit}
+@media(max-width:600px){.admin-actions textarea[data-order-issue-note]{max-width:100%}}
