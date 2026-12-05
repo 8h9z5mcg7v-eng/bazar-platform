@@ -1027,12 +1027,13 @@ async function showAdminPanel() {
   content.innerHTML = '<div class="seller-page"><div class="section-heading"><div><h2>Admin paneli</h2><p class="muted">Mağaza və məhsul müraciətlərini idarə et</p></div><button class="text-btn" id="adminBack">← Ana səhifə</button></div><div id="adminContent"><p class="muted">Müraciətlər yüklənir...</p></div></div>';
   document.getElementById("adminBack").addEventListener("click", () => location.reload());
   const target = document.getElementById("adminContent");
-  const [{ data: shops, error: shopsError }, { data: products, error: productsError }] = await Promise.all([
+  const [{ data: shops, error: shopsError }, { data: products, error: productsError }, {data: reports, error: reportsError}] = await Promise.all([
     supabase.from("shops").select("id,owner_id,name,description,status,created_at").eq("status","pending").order("created_at",{ascending:true}),
-    supabase.from("products").select("id,shop_id,name,price,category,status,created_at").eq("status","pending").order("created_at",{ascending:true})
+    supabase.from("products").select("id,shop_id,name,price,category,status,created_at").eq("status","pending").order("created_at",{ascending:true}),
+    supabase.from("user_reports").select("id,reporter_id,reported_user_id,category,details,status,created_at").order("created_at",{ascending:false}).limit(100)
   ]);
-  if (shopsError || productsError) {
-    target.innerHTML = '<div class="empty-card">Müraciətləri yükləmək olmadı: ' + escapeHtml((shopsError || productsError).message) + '</div>';
+  if (shopsError || productsError || reportsError) {
+    target.innerHTML = '<div class="empty-card">Müraciətləri yükləmək olmadı: ' + escapeHtml((shopsError || productsError || reportsError).message) + '</div>';
     return;
   }
   const ownerIds = [...new Set((shops || []).map(s => s.owner_id))];
@@ -1041,11 +1042,17 @@ async function showAdminPanel() {
     ownerIds.length ? supabase.from("profiles").select("id,full_name").in("id",ownerIds) : Promise.resolve({data:[]}),
     shopIds.length ? supabase.from("shops").select("id,name").in("id",shopIds) : Promise.resolve({data:[]})
   ]);
+  const reportUserIds=[...new Set((reports||[]).flatMap(report=>[report.reporter_id,report.reported_user_id]))];
+  const {data:reportPeople}=reportUserIds.length?await supabase.from("profiles").select("id,full_name,username").in("id",reportUserIds):{data:[]};
+  const reportPeopleMap=Object.fromEntries((reportPeople||[]).map(person=>[person.id,person.full_name||person.username||"İstifadəçi"]));
   const ownerMap = Object.fromEntries((owners || []).map(p => [p.id,p.full_name || "İstifadəçi"]));
   const shopMap = Object.fromEntries((productShops || []).map(s => [s.id,s.name]));
   const shopMarkup = (shops || []).length ? shops.map(s => '<article class="seller-product admin-request"><div><strong>' + escapeHtml(s.name) + '</strong><small>' + escapeHtml(s.description || "Təsvir yoxdur") + ' · Sahib: ' + escapeHtml(ownerMap[s.owner_id] || "İstifadəçi") + '</small><small>' + new Date(s.created_at).toLocaleString("az-AZ") + '</small></div><div class="admin-actions"><button class="primary-btn" data-shop-approve="' + s.id + '">Təsdiqlə</button><button class="outline-btn" data-shop-reject="' + s.id + '">Rədd et</button></div></article>').join("") : '<p class="muted">Gözləyən mağaza müraciəti yoxdur.</p>';
   const productMarkup = (products || []).length ? products.map(p => '<article class="seller-product admin-request"><div><strong>' + escapeHtml(p.name) + '</strong><small>' + Number(p.price).toFixed(2) + ' AZN · ' + escapeHtml(p.category || "Kateqoriyasız") + ' · Mağaza: ' + escapeHtml(shopMap[p.shop_id] || "Mağaza") + '</small></div><div class="admin-actions"><button class="primary-btn" data-product-approve="' + p.id + '">Təsdiqlə</button><button class="outline-btn" data-product-reject="' + p.id + '">Rədd et</button></div></article>').join("") : '<p class="muted">Gözləyən məhsul yoxdur.</p>';
-  target.innerHTML = '<section class="seller-card"><h3>Mağaza müraciətləri (' + (shops || []).length + ')</h3>' + shopMarkup + '</section><section class="seller-card"><h3>Məhsul müraciətləri (' + (products || []).length + ')</h3>' + productMarkup + '</section>';
+  const reportLabels={spam:"Spam",harassment:"Təhqir və təqib",fake_account:"Saxta hesab",scam:"Dələduzluq",inappropriate_content:"Uyğunsuz məzmun",other:"Digər"};
+  const reportMarkup=(reports||[]).length?reports.map(report=>'<article class="seller-product admin-request"><div><strong>'+escapeHtml(reportLabels[report.category]||report.category)+'</strong><small>Şikayət edən: '+escapeHtml(reportPeopleMap[report.reporter_id]||"İstifadəçi")+' · Şikayət edilən: '+escapeHtml(reportPeopleMap[report.reported_user_id]||"İstifadəçi")+'</small>'+(report.details?'<p>'+escapeHtml(report.details)+'</p>':'')+'<small>'+new Date(report.created_at).toLocaleString("az-AZ")+'</small></div><div class="admin-actions"><select data-report-status="'+escapeAttr(report.id)+'"><option value="open" '+(report.status==="open"?"selected":"")+'>Yeni</option><option value="reviewing" '+(report.status==="reviewing"?"selected":"")+'>Baxılır</option><option value="resolved" '+(report.status==="resolved"?"selected":"")+'>Həll edildi</option><option value="dismissed" '+(report.status==="dismissed"?"selected":"")+'>Əsassız</option></select></div></article>').join(""):'<p class="muted">Şikayət yoxdur.</p>';
+  target.innerHTML = '<section class="seller-card"><h3>Mağaza müraciətləri (' + (shops || []).length + ')</h3>' + shopMarkup + '</section><section class="seller-card"><h3>Məhsul müraciətləri (' + (products || []).length + ')</h3>' + productMarkup + '</section><section class="seller-card"><h3>İstifadəçi şikayətləri ('+(reports||[]).length+')</h3>'+reportMarkup+'</section>';
+  target.querySelectorAll("[data-report-status]").forEach(select=>select.addEventListener("change",async()=>{const previous=select.dataset.previous||"open";select.disabled=true;const {error:updateError}=await supabase.from("user_reports").update({status:select.value}).eq("id",select.dataset.reportStatus);select.disabled=false;if(updateError){notify("Şikayət statusu dəyişmədi: "+updateError.message);select.value=previous;}else{select.dataset.previous=select.value;notify("Şikayət statusu yeniləndi.");}}));
   target.querySelectorAll("[data-shop-approve],[data-shop-reject]").forEach(button => button.addEventListener("click", async () => {
     const id = button.dataset.shopApprove || button.dataset.shopReject;
     const status = button.dataset.shopApprove ? "approved" : "rejected";
