@@ -2100,7 +2100,7 @@ async function showPublicProfile(profileId) {
   const content=document.querySelector(".content");
   content.innerHTML='<div class="profile-page"><div class="section-heading"><h2>İstifadəçi profili</h2><button class="text-btn" id="publicProfileBack">← Kəşf et</button></div><div class="empty-card">Profil yüklənir...</div></div>';
   document.getElementById("publicProfileBack").addEventListener("click",()=>showDiscover());
-  const {data:profile,error}=await supabase.from("profiles").select("id,full_name,username,avatar_url,bio").eq("id",profileId).maybeSingle();
+  const {data:profile,error}=await supabase.from("profiles").select("id,full_name,username,avatar_url,bio,role").eq("id",profileId).maybeSingle();
   if(error||!profile){content.querySelector(".empty-card").textContent="Profil tapılmadı və ya göstərmək mümkün deyil.";return;}
   const {data:ownBlock}=session?.user?await supabase.from("user_blocks").select("blocked_id").eq("blocker_id",session.user.id).eq("blocked_id",profileId).maybeSingle():{data:null};
   const isBlockedByMe=!!ownBlock;
@@ -2113,6 +2113,12 @@ async function showPublicProfile(profileId) {
   let isFollowing=false;
   if(session?.user){const {data}=await supabase.from("follows").select("following_id").eq("follower_id",session.user.id).eq("following_id",profileId).maybeSingle();isFollowing=!!data;}
   const name=profile.full_name||"BAZAR istifadəçisi";
+  const publicMediaItems=(posts||[]).filter(post=>post.media_url&&(post.media_url.startsWith("https://")||post.media_url.startsWith("http://"))).map(post=>({
+    src:post.media_url,mediaType:/\\.(mp4|webm)(\\?|$)/i.test(post.media_url)?"video":"image",
+    alt:post.caption||"Paylaşım",postId:post.id,authorId:profileId,
+    author:profile.username?"@"+profile.username:name,username:profile.username||"",
+    avatar:profile.avatar_url||"",caption:post.caption||"",createdAt:post.created_at
+  }));
   const postCards=await Promise.all((posts||[]).map(async post=>{
     const [{count:likeCount},{count:commentCount},likedResult]=await Promise.all([
       supabase.from("likes").select("post_id",{count:"exact",head:true}).eq("post_id",post.id),
@@ -2122,13 +2128,33 @@ async function showPublicProfile(profileId) {
     const media=post.media_url?(/\.(mp4|webm)(\?|$)/i.test(post.media_url)?'<video class="post-media" src="'+escapeAttr(post.media_url)+'" controls playsinline></video>':'<img class="post-media" src="'+escapeAttr(post.media_url)+'" alt="Paylaşım şəkli" loading="lazy">'):"";
     return '<article class="post-card live-post" data-post-id="'+post.id+'"><small>'+new Date(post.created_at).toLocaleString("az-AZ")+'</small>'+(post.caption?'<p class="post-copy">'+escapeHtml(post.caption)+'</p>':"")+media+'<div class="post-actions"><button class="like-btn '+(likedResult.data?"liked":"")+'" data-like><span>'+(likedResult.data?"♥":"♡")+'</span> <span>'+(likeCount||0)+' bəyənmə</span></button><button data-comments>♧ <span>'+(commentCount||0)+' şərh</span></button></div><div class="comment-area" hidden><div class="comment-list" id="comments-'+post.id+'"></div><form class="comment-form" data-comment-form><input name="comment" maxlength="1000" placeholder="Şərh yaz..." required><button type="submit">Göndər</button></form></div></article>';
   }));
-  content.innerHTML=`<div class="profile-page">
-    <div class="section-heading"><div><h2>İstifadəçi profili</h2><p class="muted">BAZAR icmasının üzvü</p></div><button class="text-btn" id="publicProfileBack">← Kəşf et</button></div>
-    <section class="profile-card"><div class="profile-cover"></div><div class="profile-avatar">${profile.avatar_url?`<img src="${escapeAttr(profile.avatar_url)}" alt="Şəkil" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">`:escapeHtml(name.trim().charAt(0).toUpperCase()||"B")}</div>
-    <div class="profile-summary"><h2>${escapeHtml(name)}</h2><p>@${escapeHtml(profile.username||"istifadəçi")}</p><span class="profile-role">${profile.role==="seller"?"Satıcı":"İstifadəçi"}</span><p>${escapeHtml(profile.bio||"")}</p>
-    <div class="profile-stats"><span><strong>${posts?.length||0}</strong> paylaşım</span><button type="button" class="profile-stat-link" data-public-follow-list="followers"><strong>${followerCount||0}</strong> izləyici</button><button type="button" class="profile-stat-link" data-public-follow-list="following"><strong>${followingCount||0}</strong> izlədiyi</button></div>
-    ${session?.user?(isBlockedByMe?`<div class="profile-actions"><button class="outline-btn" id="publicUnblock">Blokdan çıxar</button><button class="outline-btn" id="publicReport">Şikayət et</button></div>`:`<div class="profile-actions"><button class="follow-btn ${isFollowing?"following":""}" id="publicFollow">${isFollowing?"İzləyirsən":"İzlə"}</button><button class="message-btn" id="publicMessage">Mesaj yaz</button><button class="outline-btn" id="publicBlock">Blokla</button><button class="outline-btn" id="publicReport">Şikayət et</button></div>`):'<p class="muted">İzləmək və mesaj yazmaq üçün daxil ol.</p>'}</div></section>
-    <h3>Paylaşımlar</h3><div class="public-posts">${postCards.length?postCards.join(""):'<div class="empty-card"><h3>Hələ paylaşım yoxdur</h3><p>Bu istifadəçinin paylaşımları burada görünəcək.</p></div>'}</div></div>`;
+  content.innerHTML=`<div class="profile-page bazar-public-profile">
+    <div class="own-profile-topbar"><button type="button" id="publicProfileBack" aria-label="Geri">‹</button><strong>@${escapeHtml(profile.username||"istifadəçi")}</strong><button type="button" id="publicProfileMore" aria-label="Profil menyusu">•••</button></div>
+    <section class="profile-card own-profile-card">
+      <div class="own-profile-main">
+        <div class="profile-avatar own-profile-avatar">${profile.avatar_url?`<img src="${escapeAttr(profile.avatar_url)}" alt="Profil şəkli">`:escapeHtml(name.trim().charAt(0).toUpperCase()||"B")}</div>
+        <div class="profile-summary"><h2>${escapeHtml(name)}</h2><div class="profile-stats own-profile-stats">
+          <span><strong>${posts?.length||0}</strong> paylaşım</span>
+          <button type="button" class="profile-stat-link" data-public-follow-list="followers"><strong>${followerCount||0}</strong> izləyici</button>
+          <button type="button" class="profile-stat-link" data-public-follow-list="following"><strong>${followingCount||0}</strong> izlədikləri</button>
+        </div></div>
+      </div>
+      <div class="own-profile-bio"><strong>@${escapeHtml(profile.username||"istifadəçi")}</strong><p>${escapeHtml(profile.bio||"")}</p><span class="profile-role">${profile.role==="seller"?"Satıcı":"BAZAR üzvü"}</span></div>
+      ${session?.user?(isBlockedByMe?`<div class="own-profile-actions"><button type="button" class="outline-btn" id="publicUnblock">Blokdan çıxar</button><button type="button" class="outline-btn" id="publicReport">Şikayət et</button></div>`:`<div class="own-profile-actions"><button type="button" class="follow-btn ${isFollowing?"following":""}" id="publicFollow">${isFollowing?"İzləyirsən":"İzlə"}</button><button type="button" class="message-btn" id="publicMessage">Mesaj yaz</button><button type="button" class="outline-btn" id="publicBlock">•••</button></div><div class="public-report-row"><button type="button" class="text-btn" id="publicReport">Şikayət et</button></div>`):'<p class="muted">İzləmək və mesaj yazmaq üçün daxil ol.</p>'}
+    </section>
+    <nav class="own-profile-tabs" aria-label="Profil paylaşımları"><button type="button" class="active" data-public-tab="all" aria-label="Bütün paylaşımlar">▦</button><button type="button" data-public-tab="videos" aria-label="Videolar">▷</button><button type="button" data-public-tab="saved" aria-label="Məhsullar">▤</button><button type="button" data-public-tab="tagged" aria-label="Etiketlənmişlər">♙</button></nav>
+    <div class="own-profile-grid" id="publicProfileGrid">${publicMediaItems.length?publicMediaItems.map((item,index)=>'<button type="button" class="own-profile-tile" data-public-post-index="'+index+'">'+(item.mediaType==="video"?'<video src="'+escapeAttr(item.src)+'" muted playsinline preload="metadata"></video><span class="own-video-mark">▷</span>':'<img src="'+escapeAttr(item.src)+'" alt="'+escapeAttr(item.alt)+'" loading="lazy" decoding="async">')+'</button>').join(""):'<div class="empty-card"><h3>Hələ paylaşım yoxdur</h3><p>Bu istifadəçinin paylaşımları burada görünəcək.</p></div>'}</div>
+    ${(posts||[]).some(post=>!post.media_url&&post.caption)?'<section class="public-text-posts"><h3>Mətn paylaşımları</h3>'+postCards.filter((card,index)=>!(posts||[])[index]?.media_url).join("")+'</section>':""}
+  </div>`; 
+  content.querySelectorAll("[data-public-post-index]").forEach(tile=>tile.addEventListener("click",()=>openDiscoverPostViewer(publicMediaItems,Number(tile.dataset.publicPostIndex))));
+  content.querySelectorAll("[data-public-tab]").forEach(tab=>tab.addEventListener("click",()=>{
+    content.querySelectorAll("[data-public-tab]").forEach(item=>item.classList.toggle("active",item===tab));
+    const grid=document.getElementById("publicProfileGrid");
+    if(tab.dataset.publicTab==="all")grid.querySelectorAll(".own-profile-tile").forEach(tile=>tile.hidden=false);
+    else if(tab.dataset.publicTab==="videos")grid.querySelectorAll(".own-profile-tile").forEach((tile,index)=>tile.hidden=publicMediaItems[index]?.mediaType!=="video");
+    else {notify(tab.dataset.publicTab==="saved"?"Bu bölmə hazırda mövcud deyil.":"Etiketlənmiş paylaşımlar hələ aktiv deyil.");tab.classList.remove("active");content.querySelector('[data-public-tab="all"]').classList.add("active");}
+  }));
+  document.getElementById("publicProfileMore")?.addEventListener("click",()=>document.getElementById("publicReport")?.click());
   document.getElementById("publicProfileBack").addEventListener("click",()=>showDiscover());
   content.querySelectorAll("[data-public-follow-list]").forEach(btn=>btn.addEventListener("click",()=>showFollowList(profileId,btn.dataset.publicFollowList)));
   const followButton=document.getElementById("publicFollow");
