@@ -2678,7 +2678,7 @@ async function showMessages() {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) { openAuth("login"); return; }
   const content = document.querySelector(".content");
-  content.innerHTML = '<div class="messages-page"><div class="section-heading"><div><h2>Mesajlar</h2><p class="muted">Şəxsi söhbətlərin</p></div><button class="text-btn" id="messagesBack">← Ana səhifə</button></div><div id="conversationList" class="conversation-list"><p class="muted">Yüklənir...</p></div></div>';
+  content.innerHTML = '<div class="messages-page messages-list-page"><div class="messages-top"><div><h2>Mesajlar</h2><p>Şəxsi söhbətlərin</p></div><button class="messages-back-home" id="messagesBack">← Ana səhifə</button></div><label class="conversation-search"><span>⌕</span><input id="conversationSearch" type="search" placeholder="Axtar" autocomplete="off"></label><div id="conversationList" class="conversation-list"><p class="messages-loading">Yüklənir...</p></div></div>';
   document.getElementById("messagesBack").addEventListener("click", () => showHome());
   const { data: conversations, error } = await supabase.from("conversations")
     .select("id,user_one_id,user_two_id,created_at")
@@ -2712,7 +2712,7 @@ async function showMessages() {
     const bTime = new Date(latestMap[b.id]?.created_at || b.created_at).getTime();
     return bTime-aTime;
   });
-  list.innerHTML = '<label class="conversation-search"><span>⌕</span><input id="conversationSearch" type="search" placeholder="Söhbət və mesaj axtar..." autocomplete="off"></label><div id="conversationRows" class="conversation-list"></div>';
+  list.innerHTML = '<div id="conversationRows" class="conversation-list"></div>';
   const rows = document.getElementById("conversationRows");
   const renderRows = (term = "") => {
     const query = term.trim().toLocaleLowerCase("az");
@@ -2736,7 +2736,8 @@ async function showMessages() {
       const timeLabel=date.toDateString()===new Date().toDateString()
         ? date.toLocaleTimeString("az-AZ",{hour:"2-digit",minute:"2-digit"})
         : date.toLocaleDateString("az-AZ",{day:"2-digit",month:"short"});
-      const preview=latest?(latest.sender_id===session.user.id?"Sən: ":"")+latest.body:"Söhbətə başla";
+      const rawPreview=latest?(latest.sender_id===session.user.id?"Sən: ":"")+latest.body:"Söhbətə başla";
+      const preview=rawPreview.startsWith("[[BAZAR_IMAGE:")?"📷 Şəkil göndərildi":rawPreview.startsWith("[[BAZAR_AUDIO:")?"🎙 Səs mesajı":rawPreview;
       const avatar=person.avatar_url
         ? '<img src="'+escapeAttr(person.avatar_url)+'" alt="" loading="lazy">'
         : escapeHtml((person.full_name||"B").trim().charAt(0).toUpperCase());
@@ -2757,7 +2758,7 @@ async function showConversation(conversationId) {
   if (conversationError) { notify("Söhbət tapılmadı: "+conversationError.message); return; }
   const otherId=conversation.user_one_id===session.user.id?conversation.user_two_id:conversation.user_one_id;
   const [{data: person}, {data: initialMessages, error}] = await Promise.all([
-    supabase.from("profiles").select("full_name,username").eq("id",otherId).maybeSingle(),
+    supabase.from("profiles").select("full_name,username,avatar_url").eq("id",otherId).maybeSingle(),
     supabase.from("messages").select("id,sender_id,body,created_at,read_at,reply_to_id,edited_at").eq("conversation_id",conversationId).order("created_at",{ascending:true}).limit(200)
   ]);
   if (!error) {
@@ -2775,7 +2776,8 @@ async function showConversation(conversationId) {
   await refreshUnreadCount(session);
   const content=document.querySelector(".content");
   const name=person?.full_name||"BAZAR istifadəçisi";
-  content.innerHTML='<div class="messages-page"><div class="section-heading"><div><h2>'+escapeHtml(name)+'</h2><p class="muted chat-presence-status" id="chatPresenceStatus">Qoşulur...</p></div><button class="text-btn" id="backMessages">← Mesajlar</button></div><div class="chat-box"><input id="chatSearch" class="chat-search" type="search" placeholder="Mesajlarda axtar..." aria-label="Mesajlarda axtar" /><div id="chatSearchCount" class="muted chat-search-count"></div><div class="chat-history" id="chatHistory"></div><form id="sendMessageForm" class="chat-compose"><div id="chatReplyPreview" class="chat-reply-preview" hidden></div><textarea name="body" rows="2" maxlength="1000" placeholder="Mesajını yaz..."></textarea><div class="chat-attachment-row"><label class="chat-attach-label" for="chatImage">Şəkil əlavə et</label><input id="chatImage" name="image" type="file" accept="image/jpeg,image/png,image/webp" /><span class="muted">JPG, PNG, WEBP · maksimum 5 MB</span></div><div class="chat-audio-row"><button class="outline-btn" type="button" id="chatRecordAudio">🎙 Səs yaz</button><span id="chatAudioStatus" class="muted">Mikrofon yalnız düyməyə basanda aktivləşir.</span><audio id="chatAudioPreview" controls hidden></audio><button class="text-btn" type="button" id="chatClearAudio" hidden>Sil</button></div><button class="primary-btn" type="submit">Göndər</button></form></div></div>';
+  const avatarMarkup=person?.avatar_url?'<img src="'+escapeAttr(person.avatar_url)+'" alt="" loading="lazy">':escapeHtml((name||"B").trim().charAt(0).toUpperCase());
+  content.innerHTML='<div class="messages-page messages-chat-page"><div class="messages-chat-head"><button class="messages-back" id="backMessages" aria-label="Geri">‹</button><span class="messages-avatar">'+avatarMarkup+'</span><div class="messages-chat-title"><strong>'+escapeHtml(name)+'</strong><small class="chat-presence-status" id="chatPresenceStatus">Qoşulur...</small></div><button class="messages-head-action" type="button" aria-label="Zəng">☎</button><button class="messages-head-action" type="button" aria-label="Video zəng">▣</button></div><div class="chat-box"><input id="chatSearch" class="chat-search" type="search" placeholder="Mesajlarda axtar..." aria-label="Mesajlarda axtar" /><div id="chatSearchCount" class="muted chat-search-count"></div><div class="chat-history" id="chatHistory"></div><form id="sendMessageForm" class="chat-compose"><div id="chatReplyPreview" class="chat-reply-preview" hidden></div><textarea name="body" rows="1" maxlength="1000" placeholder="Mesaj yaz..." aria-label="Mesaj yaz"></textarea><div class="chat-attachment-row"><label class="chat-attach-label" for="chatImage" aria-label="Şəkil əlavə et">▧</label><input id="chatImage" name="image" type="file" accept="image/jpeg,image/png,image/webp" /><span class="muted">Şəkil əlavə et</span></div><div class="chat-audio-row"><button class="outline-btn" type="button" id="chatRecordAudio">🎙 Səs yaz</button><span id="chatAudioStatus" class="muted">Mikrofon yalnız düyməyə basanda aktivləşir.</span><audio id="chatAudioPreview" controls hidden></audio><button class="text-btn" type="button" id="chatClearAudio" hidden>Sil</button></div><button class="primary-btn" type="submit">Göndər</button></form></div></div>';
   document.getElementById("backMessages").addEventListener("click",showMessages);
   const presenceChannel = await startConversationPresence(supabase, conversationId, session.user.id, otherId);
   renderConversationPresence(presenceChannel.presenceState(), otherId);
