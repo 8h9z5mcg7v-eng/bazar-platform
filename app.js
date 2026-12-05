@@ -1039,7 +1039,7 @@ async function showAdminPanel() {
   content.innerHTML = '<div class="seller-page"><div class="section-heading"><div><h2>Admin paneli</h2><p class="muted">Mağaza və məhsul müraciətlərini idarə et</p></div><button class="text-btn" id="adminBack">← Ana səhifə</button></div><div id="adminContent"><p class="muted">Müraciətlər yüklənir...</p></div></div>';
   document.getElementById("adminBack").addEventListener("click", () => location.reload());
   const target = document.getElementById("adminContent");
-  const [{ data: shops, error: shopsError }, { data: products, error: productsError }, {data: shopRisks, error: shopRisksError}, {data: productRisks, error: productRisksError}, {data: reports, error: reportsError}, {data: flaggedPosts, error: flaggedPostsError}, {data: flaggedComments, error: flaggedCommentsError}, {data: accountFlags, error: accountFlagsError}] = await Promise.all([
+  const [{ data: shops, error: shopsError }, { data: products, error: productsError }, {data: shopRisks, error: shopRisksError}, {data: productRisks, error: productRisksError}, {data: reports, error: reportsError}, {data: flaggedPosts, error: flaggedPostsError}, {data: flaggedComments, error: flaggedCommentsError}, {data: accountFlags, error: accountFlagsError}, {data: orderIssues, error: orderIssuesError}] = await Promise.all([
     supabase.from("shops").select("id,owner_id,name,description,status,created_at").eq("status","pending").order("created_at",{ascending:true}),
     supabase.from("products").select("id,shop_id,name,price,category,status,created_at").eq("status","pending").order("created_at",{ascending:true}),
     supabase.from("shop_risk_assessments").select("shop_id,risk_level,risk_reasons,checked_at"),
@@ -1047,10 +1047,11 @@ async function showAdminPanel() {
     supabase.from("user_reports").select("id,reporter_id,reported_user_id,category,details,status,created_at").order("created_at",{ascending:false}).limit(100),
     supabase.from("posts").select("id,author_id,caption,moderation_reason,moderation_status,created_at").in("moderation_status",["review","hidden"]).order("created_at",{ascending:false}).limit(100),
     supabase.from("comments").select("id,user_id,post_id,body,moderation_reason,moderation_status,created_at").in("moderation_status",["review","hidden"]).order("created_at",{ascending:false}).limit(100),
-    supabase.from("user_account_flags").select("id,user_id,report_count,distinct_reporters,details,status,updated_at").order("updated_at",{ascending:false}).limit(100)
+    supabase.from("user_account_flags").select("id,user_id,report_count,distinct_reporters,details,status,updated_at").order("updated_at",{ascending:false}).limit(100),
+    supabase.from("order_issues").select("id,order_id,reporter_id,issue_type,description,status,seller_response,created_at,orders(products(name))").order("created_at",{ascending:false}).limit(100)
   ]);
-  if (shopsError || productsError || shopRisksError || productRisksError || reportsError || flaggedPostsError || flaggedCommentsError || accountFlagsError) {
-    target.innerHTML = '<div class="empty-card">Müraciətləri yükləmək olmadı: ' + escapeHtml((shopsError || productsError || shopRisksError || productRisksError || reportsError || flaggedPostsError || flaggedCommentsError || accountFlagsError).message) + '</div>';
+  if (shopsError || productsError || shopRisksError || productRisksError || reportsError || flaggedPostsError || flaggedCommentsError || accountFlagsError || orderIssuesError) {
+    target.innerHTML = '<div class="empty-card">Müraciətləri yükləmək olmadı: ' + escapeHtml((shopsError || productsError || shopRisksError || productRisksError || reportsError || flaggedPostsError || flaggedCommentsError || accountFlagsError || orderIssuesError).message) + '</div>';
     return;
   }
   const ownerIds = [...new Set((shops || []).map(s => s.owner_id))];
@@ -1074,6 +1075,9 @@ async function showAdminPanel() {
   const productMarkup = (products || []).length ? products.map(p => '<article class="seller-product admin-request"><div><strong>' + escapeHtml(p.name) + '</strong>'+riskBadge(productRiskMap[p.id])+'<small>' + Number(p.price).toFixed(2) + ' AZN · ' + escapeHtml(p.category || "Kateqoriyasız") + ' · Mağaza: ' + escapeHtml(shopMap[p.shop_id] || "Mağaza") + '</small></div><div class="admin-actions"><button class="primary-btn" data-product-approve="' + p.id + '">Təsdiqlə</button><button class="outline-btn" data-product-reject="' + p.id + '">Rədd et</button></div></article>').join("") : '<p class="muted">Gözləyən məhsul yoxdur.</p>';
   const reportLabels={spam:"Spam",harassment:"Təhqir və təqib",fake_account:"Saxta hesab",scam:"Dələduzluq",inappropriate_content:"Uyğunsuz məzmun",other:"Digər"};
   const reportMarkup=(reports||[]).length?reports.map(report=>'<article class="seller-product admin-request"><div><strong>'+escapeHtml(reportLabels[report.category]||report.category)+'</strong><small>Şikayət edən: '+escapeHtml(reportPeopleMap[report.reporter_id]||"İstifadəçi")+' · Şikayət edilən: '+escapeHtml(reportPeopleMap[report.reported_user_id]||"İstifadəçi")+'</small>'+(report.details?'<p>'+escapeHtml(report.details)+'</p>':'')+'<small>'+new Date(report.created_at).toLocaleString("az-AZ")+'</small></div><div class="admin-actions"><select data-report-status="'+escapeAttr(report.id)+'" data-previous="'+escapeAttr(report.status)+'"><option value="open" '+(report.status==="open"?"selected":"")+'>Yeni</option><option value="reviewing" '+(report.status==="reviewing"?"selected":"")+'>Baxılır</option><option value="resolved" '+(report.status==="resolved"?"selected":"")+'>Həll edildi</option><option value="dismissed" '+(report.status==="dismissed"?"selected":"")+'>Əsassız</option></select></div></article>').join(""):'<p class="muted">Şikayət yoxdur.</p>';
+  const orderIssueLabels={late_delivery:"Çatdırılma gecikir",not_received:"Məhsul çatmayıb",damaged:"Məhsul zədəlidir",wrong_item:"Yanlış məhsul gəlib",missing_item:"Məhsulun hissəsi çatışmır",other:"Digər problem"};
+  const orderIssueStatusLabels={open:"Yeni",responded:"Satıcı cavab verib",resolved:"Həll edildi",rejected:"Rədd edildi"};
+  const orderIssueMarkup=(orderIssues||[]).length?orderIssues.map(issue=>'<article class="seller-product admin-request"><div><strong>'+escapeHtml(issue.orders?.products?.name||"Sifariş")+' · '+escapeHtml(orderIssueLabels[issue.issue_type]||issue.issue_type)+'</strong><small>Sifariş ID: '+escapeHtml(issue.order_id)+' · '+new Date(issue.created_at).toLocaleString("az-AZ")+'</small><p>'+escapeHtml(issue.description)+'</p>'+(issue.seller_response?'<div class="order-issue-reply"><strong>Satıcının cavabı</strong><p>'+escapeHtml(issue.seller_response)+'</p></div>':'')+'</div><div class="admin-actions"><select data-order-issue-status="'+escapeAttr(issue.id)+'" data-previous="'+escapeAttr(issue.status)+'"><option value="open" '+(issue.status==="open"?"selected":"")+'>Yeni</option><option value="responded" '+(issue.status==="responded"?"selected":"")+'>Satıcı cavab verib</option><option value="resolved" '+(issue.status==="resolved"?"selected":"")+'>Həll edildi</option><option value="rejected" '+(issue.status==="rejected"?"selected":"")+'>Rədd edildi</option></select></div></article>').join(""):'<p class="muted">Çatdırılma problemi müraciəti yoxdur.</p>';
   const accountFlagMarkup=(accountFlags||[]).length?accountFlags.map(flag=>'<article class="seller-product admin-request"><div><strong>'+escapeHtml(reportPeopleMap[flag.user_id]||"İstifadəçi")+'</strong><small>'+Number(flag.distinct_reporters)+' fərqli hesabdan · '+Number(flag.report_count)+' şikayət · 7 gün</small><p>'+escapeHtml(flag.details)+'</p></div><div class="admin-actions"><select data-account-flag-status="'+escapeAttr(flag.id)+'" data-previous="'+escapeAttr(flag.status)+'"><option value="open" '+(flag.status==="open"?"selected":"")+'>Yeni</option><option value="reviewing" '+(flag.status==="reviewing"?"selected":"")+'>Baxılır</option><option value="resolved" '+(flag.status==="resolved"?"selected":"")+'>Həll edildi</option><option value="dismissed" '+(flag.status==="dismissed"?"selected":"")+'>Əsassız</option></select></div></article>').join(""):'<p class="muted">Şübhəli hesab siqnalı yoxdur.</p>';
   const moderationMarkup=(items,type)=>items.length?items.map(item=>{
     const isPost=type==="post", id=item.id, authorId=isPost?item.author_id:item.user_id;
@@ -1082,7 +1086,7 @@ async function showAdminPanel() {
     return '<article class="seller-product admin-request"><div><strong>'+escapeHtml(isPost?"Paylaşım":"Şərh")+' · '+escapeHtml(moderationUserIds.length?moderationPeopleMap[authorId]||"İstifadəçi":"İstifadəçi")+'</strong><small>'+escapeHtml(label)+' · '+escapeHtml(item.moderation_reason||"Avtomatik yoxlama")+'</small><p>'+escapeHtml(body.slice(0,500))+'</p><small>'+new Date(item.created_at).toLocaleString("az-AZ")+'</small></div><div class="admin-actions"><button class="primary-btn" data-moderation-approve="'+escapeAttr(id)+'" data-moderation-type="'+type+'">Təsdiqlə</button><button class="outline-btn" data-moderation-hide="'+escapeAttr(id)+'" data-moderation-type="'+type+'">Gizlət</button></div></article>';
   }).join(""):'<p class="muted">Yoxlama gözləyən məzmun yoxdur.</p>';
   const autoModerationMarkup='<section class="seller-card"><h3>Avtomatik aşkarlanan paylaşım və şərhlər ('+((flaggedPosts||[]).length+(flaggedComments||[]).length)+')</h3><p class="muted">Sistem yalnız şübhəli məzmunu yoxlamaya göndərir; qərarı administrator verir.</p>'+moderationMarkup(flaggedPosts||[],"post")+moderationMarkup(flaggedComments||[],"comment")+'</section>';
-  target.innerHTML = '<section class="seller-card"><h3>Mağaza müraciətləri (' + (shops || []).length + ')</h3>' + shopMarkup + '</section><section class="seller-card"><h3>Məhsul müraciətləri (' + (products || []).length + ')</h3>' + productMarkup + '</section><section class="seller-card"><h3>Şübhəli hesab siqnalları ('+(accountFlags||[]).length+')</h3>'+accountFlagMarkup+'</section>'+autoModerationMarkup+'<section class="seller-card"><h3>İstifadəçi şikayətləri ('+(reports||[]).length+')</h3>'+reportMarkup+'</section>';
+  target.innerHTML = '<section class="seller-card"><h3>Mağaza müraciətləri (' + (shops || []).length + ')</h3>' + shopMarkup + '</section><section class="seller-card"><h3>Məhsul müraciətləri (' + (products || []).length + ')</h3>' + productMarkup + '</section><section class="seller-card"><h3>Şübhəli hesab siqnalları ('+(accountFlags||[]).length+')</h3>'+accountFlagMarkup+'</section>'+autoModerationMarkup+'<section class="seller-card"><h3>İstifadəçi şikayətləri ('+(reports||[]).length+')</h3>'+reportMarkup+'</section><section class="seller-card"><h3>Çatdırılma problemi müraciətləri ('+(orderIssues||[]).length+')</h3>'+orderIssueMarkup+'</section>';
   target.querySelectorAll("[data-account-flag-status]").forEach(select=>select.addEventListener("change",async()=>{
     const previous=select.dataset.previous||"open";select.disabled=true;
     const {error:updateError}=await supabase.from("user_account_flags").update({status:select.value}).eq("id",select.dataset.accountFlagStatus);
@@ -1098,6 +1102,13 @@ async function showAdminPanel() {
     const {error:updateError}=await supabase.from(table).update({moderation_status:status}).eq("id",id);
     if(updateError){notify("Məzmunun statusu dəyişmədi: "+updateError.message);button.disabled=false;}
     else{notify(status==="approved"?"Məzmun təsdiqləndi.":"Məzmun gizlədildi.");await showAdminPanel();}
+  }));
+  target.querySelectorAll("[data-order-issue-status]").forEach(select=>select.addEventListener("change",async()=>{
+    const previous=select.dataset.previous||"open";select.disabled=true;
+    const {error:updateError}=await supabase.from("order_issues").update({status:select.value,updated_at:new Date().toISOString()}).eq("id",select.dataset.orderIssueStatus);
+    select.disabled=false;
+    if(updateError){notify("Müraciətin statusu dəyişmədi: "+updateError.message);select.value=previous;}
+    else{select.dataset.previous=select.value;notify("Çatdırılma müraciətinin statusu yeniləndi.");await showAdminPanel();}
   }));
   target.querySelectorAll("[data-report-status]").forEach(select=>select.addEventListener("change",async()=>{const previous=select.dataset.previous||"open";select.disabled=true;const {error:updateError}=await supabase.from("user_reports").update({status:select.value}).eq("id",select.dataset.reportStatus);select.disabled=false;if(updateError){notify("Şikayət statusu dəyişmədi: "+updateError.message);select.value=previous;}else{select.dataset.previous=select.value;notify("Şikayət statusu yeniləndi.");}}));
   target.querySelectorAll("[data-shop-approve],[data-shop-reject]").forEach(button => button.addEventListener("click", async () => {
@@ -1264,6 +1275,22 @@ function renderOrderStatusTimeline(orderId, historyByOrder) {
   ).join("") + '</ol></div>';
 }
 
+
+function renderOrderIssuePanel(order, issue, viewer) {
+  const labels = {late_delivery:"Çatdırılma gecikir",not_received:"Məhsul çatmayıb",damaged:"Məhsul zədəlidir",wrong_item:"Yanlış məhsul gəlib",missing_item:"Məhsulun hissəsi çatışmır",other:"Digər problem"};
+  const statusLabels = {open:"Yeni müraciət",responded:"Satıcı cavab verib",resolved:"Həll edildi",rejected:"Rədd edildi"};
+  if (viewer === "buyer") {
+    if (issue) return '<div class="order-issue-panel"><div class="order-issue-heading"><strong>Problem müraciəti</strong><span class="order-issue-status status-' + escapeAttr(issue.status) + '">' + escapeHtml(statusLabels[issue.status] || issue.status) + '</span></div><p><strong>' + escapeHtml(labels[issue.issue_type] || "Digər problem") + ':</strong> ' + escapeHtml(issue.description) + '</p>' + (issue.seller_response ? '<div class="order-issue-reply"><strong>Satıcının cavabı</strong><p>' + escapeHtml(issue.seller_response) + '</p></div>' : '') + '<small>' + new Date(issue.created_at).toLocaleString("az-AZ") + '</small></div>' + (["resolved","rejected"].includes(issue.status) && order.status !== "cancelled" ? '<details class="order-issue-details"><summary>Yeni problem bildir</summary>' + renderOrderIssueForm(order.id) + '</details>' : '');
+    if (order.status === "cancelled") return "";
+    return '<details class="order-issue-details"><summary>Çatdırılma ilə bağlı problem bildir</summary>' + renderOrderIssueForm(order.id) + '</details>';
+  }
+  if (!issue || ["resolved","rejected"].includes(issue.status)) return issue ? '<div class="order-issue-panel"><strong>Problem müraciəti: ' + escapeHtml(statusLabels[issue.status] || issue.status) + '</strong><p>' + escapeHtml(issue.description) + '</p></div>' : "";
+  return '<div class="order-issue-panel"><div class="order-issue-heading"><strong>Alıcının problem müraciəti</strong><span class="order-issue-status status-' + escapeAttr(issue.status) + '">' + escapeHtml(statusLabels[issue.status] || issue.status) + '</span></div><p><strong>' + escapeHtml(labels[issue.issue_type] || "Digər problem") + ':</strong> ' + escapeHtml(issue.description) + '</p><form class="order-issue-reply-form" data-order-issue-reply="' + escapeAttr(issue.id) + '"><label>Alıcıya cavab<textarea name="seller_response" maxlength="1200" required rows="3" placeholder="Problemin həlli və növbəti addım...">' + escapeHtml(issue.seller_response || "") + '</textarea></label><button class="outline-btn" type="submit">Cavabı göndər</button></form></div>';
+}
+function renderOrderIssueForm(orderId) {
+  return '<form class="order-issue-form" data-order-issue="' + escapeAttr(orderId) + '"><label>Problem növü<select name="issue_type" required><option value="late_delivery">Çatdırılma gecikir</option><option value="not_received">Məhsul çatmayıb</option><option value="damaged">Məhsul zədəlidir</option><option value="wrong_item">Yanlış məhsul gəlib</option><option value="missing_item">Məhsulun hissəsi çatışmır</option><option value="other">Digər</option></select></label><label>Ətraflı məlumat<textarea name="description" maxlength="1200" minlength="10" required rows="3" placeholder="Problemi ən azı 10 simvolla izah et..."></textarea></label><button class="outline-btn" type="submit">Müraciəti göndər</button></form>';
+}
+
 async function showOrders(focusOrderId = null) {
   const supabase = await supabasePromise;
   const { data: { session } } = await supabase.auth.getSession();
@@ -1309,8 +1336,17 @@ async function showOrders(focusOrderId = null) {
     }
   }
 
+  const issuesByOrder = new Map();
+  if (allOrderIds.length) {
+    const { data: issueRows, error: issueError } = await supabase.from("order_issues")
+      .select("id,order_id,reporter_id,issue_type,description,status,seller_response,created_at,updated_at")
+      .in("order_id", allOrderIds).order("created_at", { ascending: false });
+    if (issueError) console.warn("Problem müraciətləri yüklənmədi:", issueError.message);
+    else (issueRows || []).forEach(issue => { if (!issuesByOrder.has(issue.order_id)) issuesByOrder.set(issue.order_id, issue); });
+  }
+
   const buyerMarkup = (buyerOrders || []).length ? (buyerOrders || []).map(order =>
-    '<article class="order-card" data-order-card="' + escapeAttr(order.id) + '"><div class="order-card-main"><div><strong>' + escapeHtml(order.products?.name || "Məhsul") + '</strong><small>' + escapeHtml(order.products?.shops?.name || "BAZAR mağazası") + ' · ' + new Date(order.created_at).toLocaleDateString("az-AZ") + '</small></div><span class="order-status">' + escapeHtml(({pending:"Gözləyir",confirmed:"Təsdiqləndi",shipped:"Göndərildi",delivered:"Çatdırıldı",completed:"Tamamlandı",cancelled:"Ləğv edildi"}[order.status] || order.status)) + '</span></div><div class="order-card-bottom"><span>' + order.quantity + ' ədəd</span><strong>' + Number(order.total).toFixed(2) + ' AZN</strong></div><p class="order-delivery-info">Çatdırılma: ' + escapeHtml(order.recipient_name) + ' · ' + escapeHtml(order.recipient_phone) + '<br>' + escapeHtml(order.delivery_city) + ', ' + escapeHtml(order.delivery_address) + (order.delivery_note ? '<br>Qeyd: ' + escapeHtml(order.delivery_note) : '') + (order.tracking_code ? '<br><strong>İzləmə kodu:</strong> ' + escapeHtml(order.tracking_code) : '') + (order.estimated_delivery_date ? '<br><strong>Təxmini çatdırılma:</strong> ' + new Date(order.estimated_delivery_date + 'T00:00:00').toLocaleDateString("az-AZ") : '') + (order.dispatch_note ? '<br><strong>Satıcının qeydi:</strong> ' + escapeHtml(order.dispatch_note) : '') + '</p>' + (order.products?.shops?.owner_id && order.products.shops.owner_id !== session.user.id ? '<button class="outline-btn order-message-btn" data-contact-seller="' + escapeAttr(order.products.shops.owner_id) + '">Satıcıya yaz</button>' : '') + renderBuyerDeliveryProgress(order) + renderOrderStatusTimeline(order.id, historyByOrder) + (order.status === "shipped" ? '<button class="primary-btn" data-confirm-received="' + escapeAttr(order.id) + '">Məhsulu təhvil aldım</button>' : '') + '</article>'
+    '<article class="order-card" data-order-card="' + escapeAttr(order.id) + '"><div class="order-card-main"><div><strong>' + escapeHtml(order.products?.name || "Məhsul") + '</strong><small>' + escapeHtml(order.products?.shops?.name || "BAZAR mağazası") + ' · ' + new Date(order.created_at).toLocaleDateString("az-AZ") + '</small></div><span class="order-status">' + escapeHtml(({pending:"Gözləyir",confirmed:"Təsdiqləndi",shipped:"Göndərildi",delivered:"Çatdırıldı",completed:"Tamamlandı",cancelled:"Ləğv edildi"}[order.status] || order.status)) + '</span></div><div class="order-card-bottom"><span>' + order.quantity + ' ədəd</span><strong>' + Number(order.total).toFixed(2) + ' AZN</strong></div><p class="order-delivery-info">Çatdırılma: ' + escapeHtml(order.recipient_name) + ' · ' + escapeHtml(order.recipient_phone) + '<br>' + escapeHtml(order.delivery_city) + ', ' + escapeHtml(order.delivery_address) + (order.delivery_note ? '<br>Qeyd: ' + escapeHtml(order.delivery_note) : '') + (order.tracking_code ? '<br><strong>İzləmə kodu:</strong> ' + escapeHtml(order.tracking_code) : '') + (order.estimated_delivery_date ? '<br><strong>Təxmini çatdırılma:</strong> ' + new Date(order.estimated_delivery_date + 'T00:00:00').toLocaleDateString("az-AZ") : '') + (order.dispatch_note ? '<br><strong>Satıcının qeydi:</strong> ' + escapeHtml(order.dispatch_note) : '') + '</p>' + (order.products?.shops?.owner_id && order.products.shops.owner_id !== session.user.id ? '<button class="outline-btn order-message-btn" data-contact-seller="' + escapeAttr(order.products.shops.owner_id) + '">Satıcıya yaz</button>' : '') + renderBuyerDeliveryProgress(order) + renderOrderIssuePanel(order, issuesByOrder.get(order.id), "buyer") + renderOrderStatusTimeline(order.id, historyByOrder) + (order.status === "shipped" ? '<button class="primary-btn" data-confirm-received="' + escapeAttr(order.id) + '">Məhsulu təhvil aldım</button>' : '') + '</article>'
   ).join("") : '<div class="empty-card"><h3>Hələ sifarişin yoxdur</h3><p>Mağazalar bölməsindən məhsul seçib sifariş verə bilərsən.</p></div>';
 
   const bakuTodayParts = new Intl.DateTimeFormat("en-CA", {timeZone:"Asia/Baku",year:"numeric",month:"2-digit",day:"2-digit"}).formatToParts(new Date());
@@ -1340,7 +1376,7 @@ async function showOrders(focusOrderId = null) {
     const deadlineHtml = deadline ? '<div class="seller-delivery-alert ' + deadline.kind + '"><strong>' + (deadline.kind === "overdue" ? "Gecikmə xəbərdarlığı" : deadline.kind === "today" ? "Son çatdırılma günü" : "Çatdırılma yaxınlaşır") + '</strong><span>' + deadline.label + (order.estimated_delivery_date ? ' · ' + new Date(order.estimated_delivery_date + 'T00:00:00').toLocaleDateString("az-AZ") : '') + '</span></div>' : '';
     return '<article class="order-card" data-order-card="' + escapeAttr(order.id) + '"><div class="order-card-main"><div><strong>' + escapeHtml(order.products?.name || "Məhsul") + '</strong><small>Sifariş: ' + escapeHtml(order.recipient_name) + ' · ' + new Date(order.created_at).toLocaleDateString("az-AZ") + '</small></div><strong>' + Number(order.total).toFixed(2) + ' AZN</strong></div><div class="order-card-bottom"><span>' + order.quantity + ' ədəd</span><label class="order-select-label">Status <select data-order-status="' + order.id + '"' + (statusLocked ? " disabled" : "") + '>' + options + '</select></label></div>' + deadlineHtml + '<p class="order-delivery-info">Telefon: ' + escapeHtml(order.recipient_phone) + '<br>Ünvan: ' + escapeHtml(order.delivery_city) + ', ' + escapeHtml(order.delivery_address) + (order.delivery_note ? '<br>Qeyd: ' + escapeHtml(order.delivery_note) : '') + '</p>' +
       (["confirmed","shipped"].includes(order.status) ? '<form class="order-tracking-form" data-order-tracking="' + escapeAttr(order.id) + '"><strong>Çatdırılma məlumatı</strong><label>İzləmə kodu<input name="tracking_code" maxlength="40" value="' + escapeAttr(order.tracking_code || '') + '" placeholder="Məs: BZ-12345"></label><label>Təxmini çatdırılma tarixi<input name="estimated_delivery_date" type="date" value="' + escapeAttr(order.estimated_delivery_date || '') + '"></label><label>Satıcı qeydi<textarea name="dispatch_note" maxlength="300" rows="2" placeholder="Çatdırılma barədə əlavə məlumat">' + escapeHtml(order.dispatch_note || '') + '</textarea></label><button class="outline-btn" type="submit">Çatdırılma məlumatını yadda saxla</button></form>' : '') +
-      '<button class="outline-btn order-message-btn" data-contact-buyer="' + escapeAttr(order.buyer_id) + '">Alıcıya yaz</button>' + renderOrderStatusTimeline(order.id, historyByOrder) + '</article>';
+      '<button class="outline-btn order-message-btn" data-contact-buyer="' + escapeAttr(order.buyer_id) + '">Alıcıya yaz</button>' + renderOrderIssuePanel(order, issuesByOrder.get(order.id), "seller") + renderOrderStatusTimeline(order.id, historyByOrder) + '</article>';
   }).join("") : '<div class="empty-card"><h3>Mağazana sifariş gəlməyib</h3><p>Alıcılar məhsullarını sifariş etdikdə burada görünəcək.</p></div>';
 
   document.getElementById("ordersContent").innerHTML =
@@ -1357,6 +1393,32 @@ async function showOrders(focusOrderId = null) {
     if (targetOrder) { targetOrder.scrollIntoView({ behavior: "smooth", block: "center" }); targetOrder.classList.add("focused-order"); }
     else notify("Bu sifariş siyahıda tapılmadı.");
   }
+  document.querySelectorAll("[data-order-issue]").forEach(form => form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const values = new FormData(form);
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true; button.textContent = "Göndərilir...";
+    const { error } = await supabase.from("order_issues").insert({
+      order_id: form.dataset.orderIssue, reporter_id: session.user.id,
+      issue_type: String(values.get("issue_type") || ""),
+      description: String(values.get("description") || "").trim()
+    });
+    if (error) { button.disabled = false; button.textContent = "Müraciəti göndər"; notify(error.code === "23505" ? "Bu sifariş üzrə artıq açıq müraciət var." : "Müraciət göndərilmədi: " + error.message); return; }
+    notify("Problem müraciətin satıcıya və adminə göndərildi.");
+    await showOrders(form.dataset.orderIssue);
+  }));
+  document.querySelectorAll("[data-order-issue-reply]").forEach(form => form.addEventListener("submit", async event => {
+    event.preventDefault();
+    const values = new FormData(form);
+    const response = String(values.get("seller_response") || "").trim();
+    if (!response) { notify("Cavab mətnini daxil et."); return; }
+    const button = form.querySelector('button[type="submit"]');
+    button.disabled = true; button.textContent = "Göndərilir...";
+    const { error } = await supabase.from("order_issues").update({seller_response:response,status:"responded",updated_at:new Date().toISOString()}).eq("id",form.dataset.orderIssueReply);
+    if (error) { button.disabled = false; button.textContent = "Cavabı göndər"; notify("Cavab göndərilmədi: " + error.message); return; }
+    notify("Alıcıya cavab göndərildi.");
+    await showOrders();
+  }));
   document.querySelectorAll("[data-order-status]").forEach(select => select.addEventListener("change", async () => {
     const oldValue = select.dataset.previous || select.querySelector("option[selected]")?.value || "pending";
     select.disabled = true;
