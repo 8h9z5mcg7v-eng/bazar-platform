@@ -2361,8 +2361,8 @@ function openDiscoverPostViewer(items, startIndex = 0) {
     commentsSheet.addEventListener(type,event=>event.stopPropagation(),{passive:true});
   });
   const commentsBackdrop=viewer.querySelector(".discover-comments-backdrop");
-  const closeComments=()=>{commentsOpen=false;touchStart=null;commentsSheet.hidden=true;commentsBackdrop.hidden=true;};
-  const openComments=async()=>{commentsOpen=true;touchStart=null;commentsSheet.hidden=false;commentsBackdrop.hidden=false;comments.id="comments-"+activePost.postId;await loadPostComments(activePost.postId);commentForm.elements.comment.focus();};
+  const closeComments=()=>{commentsOpen=false;touchStart=null;viewer.classList.remove("comments-open");scroll.classList.remove("comments-open");commentsSheet.hidden=true;commentsBackdrop.hidden=true;};
+  const openComments=async()=>{commentsOpen=true;touchStart=null;viewer.classList.add("comments-open");scroll.classList.add("comments-open");commentsSheet.hidden=false;commentsBackdrop.hidden=false;comments.id="comments-"+activePost.postId;await loadPostComments(activePost.postId);commentForm.elements.comment.focus();};
   viewer.querySelector(".discover-comments-close").addEventListener("click",closeComments);
   commentsBackdrop.addEventListener("click",closeComments);
   viewer.querySelector(".discover-viewer-comment").addEventListener("click",openComments);
