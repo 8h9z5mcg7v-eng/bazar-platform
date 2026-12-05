@@ -2148,7 +2148,7 @@ async function showPublicProfile(profileId) {
     <button type="button" class="profile-load-more" id="publicProfileLoadMore" ${publicPostCount>(posts||[]).length?"":"hidden"}>Daha çox yüklə</button>
     ${(posts||[]).some(post=>!post.media_url&&post.caption)?'<section class="public-text-posts"><h3>Mətn paylaşımları</h3>'+postCards.join('')+'</section>':""}
   </div>`; 
-  content.querySelectorAll("[data-public-post-index]").forEach(tile=>tile.addEventListener("click",()=>openDiscoverPostViewer(publicMediaItems,Number(tile.dataset.publicPostIndex))));
+  content.querySelectorAll("[data-public-post-index]").forEach(tile=>{tile.dataset.bound="1";tile.addEventListener("click",()=>openDiscoverPostViewer(publicMediaItems,Number(tile.dataset.publicPostIndex)));});
   let publicProfileOffset=(posts||[]).length;
   const publicLoadButton=document.getElementById("publicProfileLoadMore");
   if(publicLoadButton)publicLoadButton.addEventListener("click",async()=>{
@@ -3077,7 +3077,7 @@ async function showProfile() {
   document.getElementById("profileMenu").addEventListener("click",()=>document.getElementById("openBlockedUsers")?.click());
   document.getElementById("editProfileToggle").addEventListener("click",()=>{const form=document.getElementById("profileForm");form.hidden=!form.hidden;if(!form.hidden)form.scrollIntoView({behavior:"smooth",block:"start"});});
   document.getElementById("shareOwnProfile").addEventListener("click",async()=>{const url=location.origin+location.pathname+"?profile="+encodeURIComponent(profile.username||user.id);try{if(navigator.share)await navigator.share({title:"BAZAR profili",text:profile.full_name||"BAZAR istifadəçisi",url});else{await navigator.clipboard.writeText(url);notify("Profil linki kopyalandı.");}}catch(error){if(error.name!=="AbortError")notify("Profil linkini paylaşmaq olmadı.");}});
-  content.querySelectorAll("[data-own-post-index]").forEach(tile=>tile.addEventListener("click",()=>openDiscoverPostViewer(ownMediaItems,Number(tile.dataset.ownPostIndex))));
+  content.querySelectorAll("[data-own-post-index]").forEach(tile=>{tile.dataset.bound="1";tile.addEventListener("click",()=>openDiscoverPostViewer(ownMediaItems,Number(tile.dataset.ownPostIndex)));});
   let ownProfileOffset=ownPosts.length;
   const ownLoadButton=document.getElementById("ownProfileLoadMore");
   if(ownLoadButton)ownLoadButton.addEventListener("click",async()=>{
