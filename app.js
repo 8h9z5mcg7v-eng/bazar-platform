@@ -2177,7 +2177,7 @@ async function showProfile() {
   if (!session) { openAuth("login"); return; }
   const user = session.user;
   let { data: profile, error } = await supabase.from("profiles")
-    .select("id,full_name,username,avatar_url,bio,role")
+    .select("id,full_name,username,avatar_url,bio,role,phone_verified")
     .eq("id", user.id).maybeSingle();
   if (error) { notify("Profil məlumatlarını yükləmək olmadı: " + error.message); return; }
   if (!profile) {
@@ -2197,13 +2197,21 @@ async function showProfile() {
       <section class="profile-card">
         <div class="profile-cover"></div>
         <div class="profile-avatar">${profile.avatar_url?`<img src="${escapeAttr(profile.avatar_url)}" alt="Profil şəkli" style="width:100%;height:100%;object-fit:cover;border-radius:inherit">`:(profile.full_name || user.email || "B").trim().charAt(0).toUpperCase()}</div>
-        <div class="profile-summary"><h2>${escapeHtml(profile.full_name || "Adını əlavə et")}</h2><p>@${escapeHtml(profile.username || "istifadəçi")}</p><div class="profile-stats"><button type="button" class="profile-stat-link" data-own-follow-list="followers"><strong>${myFollowers||0}</strong> izləyici</button><button type="button" class="profile-stat-link" data-own-follow-list="following"><strong>${myFollowing||0}</strong> izlədiyi</button></div><span class="profile-role">${profile.role === "admin" ? "Administrator" : profile.role === "seller" ? "Satıcı" : "İstifadəçi"}</span></div>
+        <div class="profile-summary"><h2>${escapeHtml(profile.full_name || "Adını əlavə et")}</h2><p>@${escapeHtml(profile.username || "istifadəçi")}</p>${profile.phone_verified ? '<span class="seller-verified-badge">✓ Telefonu təsdiqlənib</span>' : '<span class="seller-unverified-badge">Telefon təsdiqlənməyib</span>'}<div class="profile-stats"><button type="button" class="profile-stat-link" data-own-follow-list="followers"><strong>${myFollowers||0}</strong> izləyici</button><button type="button" class="profile-stat-link" data-own-follow-list="following"><strong>${myFollowing||0}</strong> izlədiyi</button></div><span class="profile-role">${profile.role === "admin" ? "Administrator" : profile.role === "seller" ? "Satıcı" : "İstifadəçi"}</span></div>
         <label class="outline-btn avatar-upload-label" for="profileAvatarInput">📷 Profil şəklini dəyiş<input id="profileAvatarInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden></label><button type="button" class="outline-btn" id="openSavedPosts">★ Yadda saxlanılan paylaşımlar</button><button type="button" class="outline-btn" id="openSavedProducts">♡ Seçilmiş məhsullar</button><button type="button" class="outline-btn" id="openBlockedUsers">Bloklanmış istifadəçilər</button>
         <form id="profileForm" class="profile-form">
           <label>Ad və soyad<input id="profileName" maxlength="80" required value="${escapeAttr(profile.full_name || "")}" placeholder="Ad və soyad"></label>
           <label>İstifadəçi adı<input id="profileUsername" maxlength="30" value="${escapeAttr(profile.username || "")}" placeholder="məs: vuqar123"></label>
           <label>Haqqımda<textarea id="profileBio" maxlength="300" rows="4" placeholder="Özün haqqında qısa məlumat yaz...">${escapeHtml(profile.bio || "")}</textarea></label>
           <label>E-poçt<input value="${escapeAttr(user.email || "")}" disabled></label>
+          <section class="phone-verification-card">
+            <h3>Telefon təsdiqi</h3>
+            <p class="muted">${profile.phone_verified ? "Telefon nömrən təsdiqlənib." : "Satıcı etibar nişanı üçün telefon nömrəni təsdiqlə."}</p>
+            <label>Mobil nömrə<input id="profilePhone" type="tel" inputmode="tel" autocomplete="tel" maxlength="16" value="${escapeAttr(user.phone || "")}" placeholder="+994501234567"></label>
+            <button class="outline-btn" type="button" id="sendPhoneOtp">${profile.phone_verified ? "Nömrəni dəyiş" : "SMS kodu göndər"}</button>
+            <div id="phoneOtpStep" hidden><label>SMS kodu<input id="phoneOtp" inputmode="numeric" autocomplete="one-time-code" maxlength="6" placeholder="6 rəqəmli kod"></label><button class="primary-btn" type="button" id="verifyPhoneOtp">Kodu təsdiqlə</button></div>
+            <p id="phoneVerificationMessage" class="profile-message" role="status"></p>
+          </section>
           <button class="primary-btn" id="saveProfile" type="submit">Məlumatları yadda saxla</button>
           <p id="profileMessage" class="profile-message" role="status"></p>
         </form>
@@ -2223,6 +2231,32 @@ async function showProfile() {
       if(avatarError)throw avatarError;
       notify("Profil şəklin yeniləndi."); await showProfile();
     } catch(error) { notify("Profil şəklini dəyişmək olmadı: "+error.message); input.disabled=false; }
+  });
+  document.getElementById("sendPhoneOtp").addEventListener("click", async () => {
+    const phoneInput=document.getElementById("profilePhone");
+    const message=document.getElementById("phoneVerificationMessage");
+    const button=document.getElementById("sendPhoneOtp");
+    const phone=phoneInput.value.trim().replace(/[\\s()-]/g,"");
+    if(!/^\\+[1-9]\\d{7,14}$/.test(phone)){message.textContent="Nömrəni beynəlxalq formatda yaz: +994501234567";return;}
+    button.disabled=true;button.textContent="Göndərilir...";message.textContent="";
+    const {error:phoneError}=await supabase.auth.updateUser({phone});
+    button.disabled=false;button.textContent="SMS kodunu yenidən göndər";
+    if(phoneError){message.textContent="SMS göndərilmədi: "+phoneError.message+" (SMS provayderi Supabase-də aktiv olmalıdır).";return;}
+    document.getElementById("phoneOtpStep").hidden=false;
+    message.textContent="SMS kodu göndərildi. Kodu 6 rəqəmli xanaya daxil et.";
+  });
+  document.getElementById("verifyPhoneOtp").addEventListener("click", async () => {
+    const phone=document.getElementById("profilePhone").value.trim().replace(/[\\s()-]/g,"");
+    const token=document.getElementById("phoneOtp").value.trim();
+    const message=document.getElementById("phoneVerificationMessage");
+    const button=document.getElementById("verifyPhoneOtp");
+    if(!/^\\d{6}$/.test(token)){message.textContent="6 rəqəmli SMS kodunu daxil et.";return;}
+    button.disabled=true;button.textContent="Yoxlanılır...";
+    const {error:verifyError}=await supabase.auth.verifyOtp({phone,token,type:"phone_change"});
+    button.disabled=false;button.textContent="Kodu təsdiqlə";
+    if(verifyError){message.textContent="Kod təsdiqlənmədi: "+verifyError.message;return;}
+    notify("Telefon nömrən təsdiqləndi.");
+    await showProfile();
   });
   document.getElementById("profileForm").addEventListener("submit", async event => {
     event.preventDefault();
