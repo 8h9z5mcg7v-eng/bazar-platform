@@ -236,3 +236,16 @@
 .seller-stock-form label{display:grid;gap:5px;min-width:130px;color:#687586;font-size:11px}
 .seller-stock-form input{width:120px;max-width:100%;padding:9px 10px;border:1px solid #dfe4e9;border-radius:9px;background:#fff;color:#263342;font:inherit}
 .seller-stock-form .profile-message{flex-basis:100%;margin:0;font-size:11px}
+
+.seller-product-report-wrap{width:100%;overflow-x:auto;margin:10px 0 4px}
+.seller-product-report{width:100%;border-collapse:collapse;font-size:12px;min-width:430px}
+.seller-product-report th,.seller-product-report td{padding:10px 8px;border-bottom:1px solid #edf0f3;text-align:left}
+.seller-product-report th{color:#687586;font-weight:600}
+.seller-stock-history{display:grid;gap:0}
+.seller-stock-history-row{display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;padding:11px 0;border-bottom:1px solid #edf0f3;font-size:12px}
+.seller-stock-history-row div{min-width:0;display:grid;gap:4px}
+.seller-stock-history-row strong{overflow-wrap:anywhere}
+.seller-stock-history-row small{color:#7b8490;font-size:10px}
+.seller-stock-history-row span{white-space:nowrap;color:#687586}
+.seller-stock-history-row b{white-space:nowrap}
+@media(max-width:520px){.seller-stock-history-row{grid-template-columns:minmax(0,1fr) auto;gap:7px}.seller-stock-history-row b{grid-column:2;justify-self:end}.seller-stock-history-row span{grid-column:2;grid-row:1}}
