@@ -1114,7 +1114,7 @@ async function showOrders(focusOrderId = null) {
   document.getElementById("ordersBack").addEventListener("click", () => location.reload());
 
   const { data: buyerOrders, error: buyerError } = await supabase.from("orders")
-    .select("id,product_id,quantity,total,status,created_at,recipient_name,recipient_phone,delivery_city,delivery_address,delivery_note,tracking_code,estimated_delivery_date,dispatch_note,products(name,shops(name))")
+    .select("id,product_id,quantity,total,status,created_at,recipient_name,recipient_phone,delivery_city,delivery_address,delivery_note,tracking_code,estimated_delivery_date,dispatch_note,products(name,shops(name,owner_id))")
     .eq("buyer_id", session.user.id).order("created_at", { ascending: false }).limit(100);
   if (buyerError) { document.getElementById("ordersContent").textContent = "Sifarişlər yüklənmədi: " + buyerError.message; return; }
 
@@ -1151,7 +1151,7 @@ async function showOrders(focusOrderId = null) {
   }
 
   const buyerMarkup = (buyerOrders || []).length ? (buyerOrders || []).map(order =>
-    '<article class="order-card" data-order-card="' + escapeAttr(order.id) + '"><div class="order-card-main"><div><strong>' + escapeHtml(order.products?.name || "Məhsul") + '</strong><small>' + escapeHtml(order.products?.shops?.name || "BAZAR mağazası") + ' · ' + new Date(order.created_at).toLocaleDateString("az-AZ") + '</small></div><span class="order-status">' + escapeHtml(({pending:"Gözləyir",confirmed:"Təsdiqləndi",shipped:"Göndərildi",delivered:"Çatdırıldı",completed:"Tamamlandı",cancelled:"Ləğv edildi"}[order.status] || order.status)) + '</span></div><div class="order-card-bottom"><span>' + order.quantity + ' ədəd</span><strong>' + Number(order.total).toFixed(2) + ' AZN</strong></div><p class="order-delivery-info">Çatdırılma: ' + escapeHtml(order.recipient_name) + ' · ' + escapeHtml(order.recipient_phone) + '<br>' + escapeHtml(order.delivery_city) + ', ' + escapeHtml(order.delivery_address) + (order.delivery_note ? '<br>Qeyd: ' + escapeHtml(order.delivery_note) : '') + (order.tracking_code ? '<br><strong>İzləmə kodu:</strong> ' + escapeHtml(order.tracking_code) : '') + (order.estimated_delivery_date ? '<br><strong>Təxmini çatdırılma:</strong> ' + new Date(order.estimated_delivery_date + 'T00:00:00').toLocaleDateString("az-AZ") : '') + (order.dispatch_note ? '<br><strong>Satıcının qeydi:</strong> ' + escapeHtml(order.dispatch_note) : '') + '</p>' + renderOrderStatusTimeline(order.id, historyByOrder) + (order.status === "shipped" ? '<button class="primary-btn" data-confirm-received="' + escapeAttr(order.id) + '">Məhsulu təhvil aldım</button>' : '') + '</article>'
+    '<article class="order-card" data-order-card="' + escapeAttr(order.id) + '"><div class="order-card-main"><div><strong>' + escapeHtml(order.products?.name || "Məhsul") + '</strong><small>' + escapeHtml(order.products?.shops?.name || "BAZAR mağazası") + ' · ' + new Date(order.created_at).toLocaleDateString("az-AZ") + '</small></div><span class="order-status">' + escapeHtml(({pending:"Gözləyir",confirmed:"Təsdiqləndi",shipped:"Göndərildi",delivered:"Çatdırıldı",completed:"Tamamlandı",cancelled:"Ləğv edildi"}[order.status] || order.status)) + '</span></div><div class="order-card-bottom"><span>' + order.quantity + ' ədəd</span><strong>' + Number(order.total).toFixed(2) + ' AZN</strong></div><p class="order-delivery-info">Çatdırılma: ' + escapeHtml(order.recipient_name) + ' · ' + escapeHtml(order.recipient_phone) + '<br>' + escapeHtml(order.delivery_city) + ', ' + escapeHtml(order.delivery_address) + (order.delivery_note ? '<br>Qeyd: ' + escapeHtml(order.delivery_note) : '') + (order.tracking_code ? '<br><strong>İzləmə kodu:</strong> ' + escapeHtml(order.tracking_code) : '') + (order.estimated_delivery_date ? '<br><strong>Təxmini çatdırılma:</strong> ' + new Date(order.estimated_delivery_date + 'T00:00:00').toLocaleDateString("az-AZ") : '') + (order.dispatch_note ? '<br><strong>Satıcının qeydi:</strong> ' + escapeHtml(order.dispatch_note) : '') + '</p>' + (order.products?.shops?.owner_id && order.products.shops.owner_id !== session.user.id ? '<button class="outline-btn order-message-btn" data-contact-seller="' + escapeAttr(order.products.shops.owner_id) + '">Satıcıya yaz</button>' : '') + renderOrderStatusTimeline(order.id, historyByOrder) + (order.status === "shipped" ? '<button class="primary-btn" data-confirm-received="' + escapeAttr(order.id) + '">Məhsulu təhvil aldım</button>' : '') + '</article>'
   ).join("") : '<div class="empty-card"><h3>Hələ sifarişin yoxdur</h3><p>Mağazalar bölməsindən məhsul seçib sifariş verə bilərsən.</p></div>';
 
   const sellerMarkup = sellerOrders.length ? sellerOrders.map(order => {
@@ -1163,12 +1163,18 @@ async function showOrders(focusOrderId = null) {
     const statusLocked = !(nextStatuses[order.status] || []).length;
     return '<article class="order-card" data-order-card="' + escapeAttr(order.id) + '"><div class="order-card-main"><div><strong>' + escapeHtml(order.products?.name || "Məhsul") + '</strong><small>Sifariş: ' + escapeHtml(order.recipient_name) + ' · ' + new Date(order.created_at).toLocaleDateString("az-AZ") + '</small></div><strong>' + Number(order.total).toFixed(2) + ' AZN</strong></div><div class="order-card-bottom"><span>' + order.quantity + ' ədəd</span><label class="order-select-label">Status <select data-order-status="' + order.id + '"' + (statusLocked ? " disabled" : "") + '>' + options + '</select></label></div><p class="order-delivery-info">Telefon: ' + escapeHtml(order.recipient_phone) + '<br>Ünvan: ' + escapeHtml(order.delivery_city) + ', ' + escapeHtml(order.delivery_address) + (order.delivery_note ? '<br>Qeyd: ' + escapeHtml(order.delivery_note) : '') + '</p>' +
       (["confirmed","shipped"].includes(order.status) ? '<form class="order-tracking-form" data-order-tracking="' + escapeAttr(order.id) + '"><strong>Çatdırılma məlumatı</strong><label>İzləmə kodu<input name="tracking_code" maxlength="40" value="' + escapeAttr(order.tracking_code || '') + '" placeholder="Məs: BZ-12345"></label><label>Təxmini çatdırılma tarixi<input name="estimated_delivery_date" type="date" value="' + escapeAttr(order.estimated_delivery_date || '') + '"></label><label>Satıcı qeydi<textarea name="dispatch_note" maxlength="300" rows="2" placeholder="Çatdırılma barədə əlavə məlumat">' + escapeHtml(order.dispatch_note || '') + '</textarea></label><button class="outline-btn" type="submit">Çatdırılma məlumatını yadda saxla</button></form>' : '') +
-      renderOrderStatusTimeline(order.id, historyByOrder) + '</article>';
+      '<button class="outline-btn order-message-btn" data-contact-buyer="' + escapeAttr(order.buyer_id) + '">Alıcıya yaz</button>' + renderOrderStatusTimeline(order.id, historyByOrder) + '</article>';
   }).join("") : '<div class="empty-card"><h3>Mağazana sifariş gəlməyib</h3><p>Alıcılar məhsullarını sifariş etdikdə burada görünəcək.</p></div>';
 
   document.getElementById("ordersContent").innerHTML =
     '<section class="orders-section"><h3>Mənim alışlarım</h3>' + buyerMarkup + '</section>' +
     (shopIds.length ? '<section class="orders-section"><h3>Mağazama gələn sifarişlər</h3>' + sellerMarkup + '</section>' : '');
+  document.querySelectorAll("[data-contact-seller]").forEach(button => button.addEventListener("click", () => {
+    if (button.dataset.contactSeller) openDirectMessage(button.dataset.contactSeller).catch(error => notify(error.message));
+  }));
+  document.querySelectorAll("[data-contact-buyer]").forEach(button => button.addEventListener("click", () => {
+    if (button.dataset.contactBuyer) openDirectMessage(button.dataset.contactBuyer).catch(error => notify(error.message));
+  }));
   if (focusOrderId) {
     const targetOrder = [...document.querySelectorAll("[data-order-card]")].find(card => card.dataset.orderCard === focusOrderId);
     if (targetOrder) { targetOrder.scrollIntoView({ behavior: "smooth", block: "center" }); targetOrder.classList.add("focused-order"); }
@@ -1685,7 +1691,7 @@ async function showMessages() {
   const [{data: people, error: peopleError}, {data: messages, error: messagesError}] = await Promise.all([
     supabase.from("profiles").select("id,full_name,username,avatar_url").in("id", otherIds),
     supabase.from("messages").select("conversation_id,body,created_at,sender_id,read_at")
-      .in("conversation_id", conversations.map(c=>c.id)).order("created_at",{ascending:false})
+      .in("conversation_id", conversations.map(c=>c.id)).order("created_at",{ascending:false}).limit(500)
   ]);
   if (peopleError || messagesError) {
     list.textContent = "Söhbət məlumatlarını yükləmək olmadı: " + (peopleError || messagesError).message;
@@ -1767,13 +1773,22 @@ async function showConversation(conversationId) {
   else if(!messages?.length) history.innerHTML='<p class="muted chat-empty">Söhbət başladı. İlk mesajı sən göndər.</p>';
   else history.innerHTML=messages.map(m=>'<div class="chat-bubble '+(m.sender_id===session.user.id?"mine":"")+'" data-message-id="'+escapeAttr(m.id)+'"><p>'+escapeHtml(m.body)+'</p><small>'+new Date(m.created_at).toLocaleString("az-AZ")+(m.sender_id===session.user.id?(m.read_at?" · Oxundu":" · Göndərildi"):"")+'</small></div>').join("");
   history.scrollTop=history.scrollHeight;
+  const messageInput = document.querySelector("#sendMessageForm textarea");
+  messageInput.addEventListener("keydown", event => {
+    if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
+      event.preventDefault();
+      document.getElementById("sendMessageForm").requestSubmit();
+    }
+  });
   document.getElementById("sendMessageForm").addEventListener("submit",async event=>{
     event.preventDefault();
     const form=event.currentTarget, input=form.elements.body, body=input.value.trim(), button=form.querySelector("button");
     if(!body)return;
     button.disabled=true;
+    button.textContent="Göndərilir...";
     const result=await supabase.from("messages").insert({conversation_id:conversationId,sender_id:session.user.id,body});
     button.disabled=false;
+    button.textContent="Göndər";
     if(result.error) notify("Mesaj göndərilmədi: "+result.error.message);
     else await showConversation(conversationId);
   });
