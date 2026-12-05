@@ -2672,13 +2672,91 @@ async function openDirectMessage(otherUserId) {
   await showConversation(conversation.id);
 }
 async function showMessages() {
-  window.location.href = "messages.html";
-}
-async function showConversation(conversationId) {
-  activeConversationId = conversationId;
   const supabase = await supabasePromise;
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) { openAuth("login"); return; }
+  activeConversationId = null;
+  await stopConversationPresence();
+  const content = document.querySelector(".content");
+  content.innerHTML = '<div class="messages-page dm" id="dm"><aside class="list"><h2>Mesajlar</h2><input class="search" id="conversationSearch" type="search" placeholder="İstifadəçi axtar..." aria-label="İstifadəçi axtar"><div class="convs" id="convs"><div class="empty">Söhbətlər yüklənir...</div></div></aside><section class="chat" id="chat"><div class="empty">Söhbət seçin</div></section></div>';
+  updateNavigationState("messages");
+  const list = document.getElementById("convs");
+  const search = document.getElementById("conversationSearch");
+  const { data: conversations, error } = await supabase.from("conversations")
+    .select("id,user_one_id,user_two_id,created_at")
+    .or("user_one_id.eq." + session.user.id + ",user_two_id.eq." + session.user.id)
+    .order("created_at", { ascending: false });
+  if (error) {
+    list.textContent = "Söhbətləri yükləmək olmadı: " + error.message;
+    return;
+  }
+  if (!conversations?.length) {
+    list.innerHTML = '<div class="empty-card"><h3>Hələ söhbətin yoxdur</h3><p>İstənilən istifadəçinin profilinə daxil ol və “Mesaj yaz” düyməsinə toxun. Söhbət burada görünəcək.</p></div>';
+    return;
+  }
+  const otherIds = [...new Set(conversations.map(row => row.user_one_id === session.user.id ? row.user_two_id : row.user_one_id))];
+  const conversationIds = conversations.map(row => row.id);
+  const [{ data: people, error: peopleError }, { data: messageRows, error: messagesError }] = await Promise.all([
+    supabase.from("profiles").select("id,full_name,username,avatar_url").in("id", otherIds),
+    supabase.from("messages").select("id,conversation_id,sender_id,body,created_at,read_at")
+      .in("conversation_id", conversationIds).order("created_at", { ascending: false }).limit(500)
+  ]);
+  if (peopleError || messagesError) {
+    list.textContent = "Mesaj məlumatlarını yükləmək olmadı: " + (peopleError || messagesError).message;
+    return;
+  }
+  const peopleMap = new Map((people || []).map(person => [person.id, person]));
+  const latest = new Map();
+  const unread = new Map();
+  (messageRows || []).forEach(message => {
+    if (!latest.has(message.conversation_id)) latest.set(message.conversation_id, message);
+    if (message.sender_id !== session.user.id && !message.read_at) {
+      unread.set(message.conversation_id, (unread.get(message.conversation_id) || 0) + 1);
+    }
+  });
+  const entries = conversations.map(conversation => {
+    const otherId = conversation.user_one_id === session.user.id ? conversation.user_two_id : conversation.user_one_id;
+    const person = peopleMap.get(otherId) || {};
+    const message = latest.get(conversation.id);
+    let preview = message?.body || "Söhbət başladı";
+    if (preview.startsWith("[[BAZAR_IMAGE:")) preview = "Şəkil göndərildi";
+    else if (preview.startsWith("[[BAZAR_AUDIO:")) preview = "Səs mesajı göndərildi";
+    return { conversation, person, message, unread: unread.get(conversation.id) || 0, preview };
+  });
+  function renderList() {
+    const term = search.value.trim().toLocaleLowerCase("az");
+    list.textContent = "";
+    const filtered = entries.filter(entry => {
+      const name = (entry.person.full_name || "").toLocaleLowerCase("az");
+      const username = (entry.person.username || "").toLocaleLowerCase("az");
+      return !term || name.includes(term) || username.includes(term);
+    });
+    if (!filtered.length) {
+      list.innerHTML = '<div class="empty-card"><h3>Nəticə tapılmadı</h3><p>Başqa ad və ya istifadəçi adı axtar.</p></div>';
+      return;
+    }
+    filtered.forEach(entry => {
+      const name = entry.person.full_name || (entry.person.username ? "@" + entry.person.username : "BAZAR istifadəçisi");
+      const avatar = entry.person.avatar_url
+        ? '<img src="' + escapeAttr(entry.person.avatar_url) + '" alt="" loading="lazy">'
+        : escapeHtml(name.trim().charAt(0).toUpperCase() || "B");
+      const row = document.createElement("button");
+      row.type = "button";
+      row.className = "conv" + (entry.unread ? " unread" : "");
+      row.innerHTML = '<span class="av">' + avatar + '</span><span class="ci"><span class="cn">' + escapeHtml(name) + '</span><span class="cl">' + escapeHtml(entry.preview) + '</span></span><span class="dot"></span>';
+      row.addEventListener("click", () => showConversation(entry.conversation.id).catch(error => notify("Söhbət açıla bilmədi: " + error.message)));
+      list.appendChild(row);
+    });
+  }
+  search.addEventListener("input", renderList);
+  renderList();
+}
+async function showConversation(conversationId) {
+  const supabase = await supabasePromise;
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) { openAuth("login"); return; }
+  if (!document.getElementById("dm")) await showMessages();
+  activeConversationId = conversationId;
   const { data: conversation, error: conversationError } = await supabase.from("conversations")
     .select("id,user_one_id,user_two_id").eq("id",conversationId).single();
   if (conversationError) { notify("Söhbət tapılmadı: "+conversationError.message); return; }
