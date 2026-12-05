@@ -1284,8 +1284,49 @@ async function showMarketShop(shopId) {
     });
   }
   const { data: { session } } = await supabase.auth.getSession();
-  target.insertAdjacentHTML("beforebegin", '<section class="seller-card">' + (shop.cover_url && /^https?:\/\//i.test(shop.cover_url) ? '<img src="' + escapeAttr(shop.cover_url) + '" alt="Mağaza örtüyü" style="width:100%;max-height:190px;object-fit:cover;border-radius:14px;margin-bottom:14px">' : '') + '<div class="section-heading"><div class="seller-top">' + (shop.logo_url && /^https?:\/\//i.test(shop.logo_url) ? '<img src="' + escapeAttr(shop.logo_url) + '" alt="Mağaza loqosu" style="width:76px;height:76px;object-fit:cover;border-radius:18px">' : '<div class="seller-icon">▦</div>') + '<div><h2>' + escapeHtml(shop.name) + '</h2><p class="muted">' + escapeHtml(shop.description || "BAZAR mağazası") + '</p></div></div><span class="seller-status approved">Təsdiqlənib</span></div>' + (shop.owner_id ? '<button class="market-contact" id="shopOwnerMessage">Satıcıya yaz</button>' : '') + '<p class="muted">' + (products || []).length + ' təsdiqlənmiş məhsul</p></section>');
+  const { data: shopReviews, error: shopReviewsError } = await supabase.from("shop_reviews")
+    .select("id,user_id,order_id,rating,comment,created_at").eq("shop_id", shopId).order("created_at", { ascending: false }).limit(100);
+  if (shopReviewsError) notify("Satıcı reytinqi yüklənmədi: " + shopReviewsError.message);
+  const sellerAverage = shopReviews?.length ? (shopReviews.reduce((sum, review) => sum + Number(review.rating), 0) / shopReviews.length).toFixed(1) : "—";
+  const ownShopReview = session ? (shopReviews || []).find(review => review.user_id === session.user.id) : null;
+  let reviewForm = "";
+  if (session && shop.owner_id !== session.user.id && !ownShopReview) {
+    const { data: completedOrders, error: completedError } = await supabase.from("orders")
+      .select("id,product_id").eq("buyer_id", session.user.id).eq("status", "completed").limit(100);
+    if (completedError) notify("Tamamlanmış sifarişlər yoxlanmadı: " + completedError.message);
+    const completedProductIds = [...new Set((completedOrders || []).map(order => order.product_id))];
+    let eligibleOrder = null;
+    if (completedProductIds.length) {
+      const { data: boughtProducts } = await supabase.from("products").select("id").eq("shop_id", shopId).in("id", completedProductIds);
+      const eligibleProductIds = new Set((boughtProducts || []).map(product => product.id));
+      eligibleOrder = (completedOrders || []).find(order => eligibleProductIds.has(order.product_id));
+    }
+    if (eligibleOrder) {
+      reviewForm = '<form id="shopReviewForm" class="profile-form"><h3>Satıcını qiymətləndir</h3><p class="muted">Yalnız tamamlanmış sifarişə əsasən rəy verə bilərsən.</p><input type="hidden" id="shopReviewOrder" value="' + escapeAttr(eligibleOrder.id) + '"><label>Qiymət<select id="shopReviewRating" required><option value="5">★★★★★ — Əla</option><option value="4">★★★★☆ — Yaxşı</option><option value="3">★★★☆☆ — Orta</option><option value="2">★★☆☆☆ — Zəif</option><option value="1">★☆☆☆☆ — Pis</option></select></label><label>Rəyin<textarea id="shopReviewComment" rows="3" maxlength="1000" placeholder="Satıcı ilə alış-veriş təcrübəni yaz..."></textarea></label><button class="primary-btn" type="submit">Satıcını qiymətləndir</button></form>';
+    }
+  } else if (ownShopReview) {
+    reviewForm = '<form id="shopReviewForm" class="profile-form"><h3>Satıcı rəyini yenilə</h3><label>Qiymət<select id="shopReviewRating" required><option value="5">★★★★★ — Əla</option><option value="4">★★★★☆ — Yaxşı</option><option value="3">★★★☆☆ — Orta</option><option value="2">★★☆☆☆ — Zəif</option><option value="1">★☆☆☆☆ — Pis</option></select></label><label>Rəyin<textarea id="shopReviewComment" rows="3" maxlength="1000">' + escapeHtml(ownShopReview.comment || "") + '</textarea></label><button class="primary-btn" type="submit">Rəyi yenilə</button></form>';
+  }
+  const sellerReviewList = (shopReviews || []).slice(0, 5).map(review => '<p class="muted">★ ' + Number(review.rating) + ' · ' + escapeHtml(review.comment || "Rəy mətni yoxdur") + '</p>').join("");
+  target.insertAdjacentHTML("beforebegin", '<section class="seller-card">' + (shop.cover_url && /^https?:\/\//i.test(shop.cover_url) ? '<img src="' + escapeAttr(shop.cover_url) + '" alt="Mağaza örtüyü" style="width:100%;max-height:190px;object-fit:cover;border-radius:14px;margin-bottom:14px">' : '') + '<div class="section-heading"><div class="seller-top">' + (shop.logo_url && /^https?:\/\//i.test(shop.logo_url) ? '<img src="' + escapeAttr(shop.logo_url) + '" alt="Mağaza loqosu" style="width:76px;height:76px;object-fit:cover;border-radius:18px">' : '<div class="seller-icon">▦</div>') + '<div><h2>' + escapeHtml(shop.name) + '</h2><p class="muted">' + escapeHtml(shop.description || "BAZAR mağazası") + '</p></div></div><span class="seller-status approved">Təsdiqlənib</span></div><div class="market-rating">Satıcı reytinqi: ★ ' + sellerAverage + ' · ' + (shopReviews?.length || 0) + ' rəy</div>' + (sellerReviewList || '<p class="muted">Hələ satıcı rəyi yoxdur.</p>') + reviewForm + (shop.owner_id ? '<button class="market-contact" id="shopOwnerMessage">Satıcıya yaz</button>' : '') + '<p class="muted">' + (products || []).length + ' təsdiqlənmiş məhsul</p></section>');
   if (shop.owner_id) document.getElementById("shopOwnerMessage")?.addEventListener("click", () => openDirectMessage(shop.owner_id).catch(error => notify(error.message)));
+  const shopReviewForm = document.getElementById("shopReviewForm");
+  if (shopReviewForm) {
+    const ratingControl = document.getElementById("shopReviewRating");
+    if (ownShopReview) ratingControl.value = String(ownShopReview.rating);
+    shopReviewForm.addEventListener("submit", async event => {
+      event.preventDefault();
+      const button = shopReviewForm.querySelector("button[type=submit]");
+      button.disabled = true; button.textContent = "Göndərilir...";
+      const payload = { shop_id: shopId, order_id: ownShopReview?.order_id || document.getElementById("shopReviewOrder").value, user_id: session.user.id, rating: Number(ratingControl.value), comment: document.getElementById("shopReviewComment").value.trim() };
+      const result = ownShopReview
+        ? await supabase.from("shop_reviews").update({ rating: payload.rating, comment: payload.comment }).eq("id", ownShopReview.id).eq("user_id", session.user.id)
+        : await supabase.from("shop_reviews").insert(payload);
+      if (result.error) { button.disabled = false; button.textContent = ownShopReview ? "Rəyi yenilə" : "Satıcını qiymətləndir"; notify("Satıcı rəyi yadda saxlanmadı: " + result.error.message); return; }
+      notify("Satıcı rəyi yadda saxlanıldı.");
+      await showMarketShop(shopId);
+    });
+  }
   if (!products?.length) { target.innerHTML = '<div class="empty-card"><h3>Bu mağazada hələ məhsul yoxdur</h3><p>Mağaza yeni məhsullar əlavə etdikdə burada görünəcək.</p></div>'; return; }
   const groupedProducts = new Map();
   (products || []).forEach(product => {
@@ -1309,7 +1350,6 @@ async function showMarketShop(shopId) {
   target.querySelectorAll("[data-cart-product]").forEach(button => button.addEventListener("click", async () => { button.disabled = true; await addToCart(button.dataset.cartProduct); button.disabled = false; }));
   target.querySelectorAll("[data-order-product]").forEach(button => button.addEventListener("click", () => placeProductOrder(button.dataset.orderProduct)));
 }
-
 async function showFollowList(profileId,kind) {
   const supabase=await supabasePromise;
   const {data:{session}}=await supabase.auth.getSession();
