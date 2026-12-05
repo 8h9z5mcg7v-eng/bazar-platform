@@ -1039,7 +1039,7 @@ async function showAdminPanel() {
   content.innerHTML = '<div class="seller-page"><div class="section-heading"><div><h2>Admin paneli</h2><p class="muted">Mağaza və məhsul müraciətlərini idarə et</p></div><button class="text-btn" id="adminBack">← Ana səhifə</button></div><div id="adminContent"><p class="muted">Müraciətlər yüklənir...</p></div></div>';
   document.getElementById("adminBack").addEventListener("click", () => location.reload());
   const target = document.getElementById("adminContent");
-  const [{ data: shops, error: shopsError }, { data: products, error: productsError }, {data: shopRisks, error: shopRisksError}, {data: productRisks, error: productRisksError}, {data: reports, error: reportsError}, {data: flaggedPosts, error: flaggedPostsError}, {data: flaggedComments, error: flaggedCommentsError}, {data: accountFlags, error: accountFlagsError}, {data: orderIssues, error: orderIssuesError}, {data: orderIssueEvents, error: orderIssueEventsError}] = await Promise.all([
+  const [{ data: shops, error: shopsError }, { data: products, error: productsError }, {data: shopRisks, error: shopRisksError}, {data: productRisks, error: productRisksError}, {data: reports, error: reportsError}, {data: flaggedPosts, error: flaggedPostsError}, {data: flaggedComments, error: flaggedCommentsError}, {data: accountFlags, error: accountFlagsError}, {data: orderIssues, error: orderIssuesError}, {data: orderIssueEvents, error: orderIssueEventsError}, {data: reportEvents, error: reportEventsError}] = await Promise.all([
     supabase.from("shops").select("id,owner_id,name,description,status,created_at").eq("status","pending").order("created_at",{ascending:true}),
     supabase.from("products").select("id,shop_id,name,price,category,status,created_at").eq("status","pending").order("created_at",{ascending:true}),
     supabase.from("shop_risk_assessments").select("shop_id,risk_level,risk_reasons,checked_at"),
@@ -1049,10 +1049,11 @@ async function showAdminPanel() {
     supabase.from("comments").select("id,user_id,post_id,body,moderation_reason,moderation_status,created_at").in("moderation_status",["review","hidden"]).order("created_at",{ascending:false}).limit(100),
     supabase.from("user_account_flags").select("id,user_id,report_count,distinct_reporters,details,status,updated_at").order("updated_at",{ascending:false}).limit(100),
     supabase.from("order_issues").select("id,order_id,reporter_id,issue_type,description,status,seller_response,created_at,orders(products(name))").order("created_at",{ascending:false}).limit(100),
-    supabase.from("order_issue_events").select("id,issue_id,actor_id,event_type,previous_status,new_status,note,created_at").order("created_at",{ascending:false}).limit(500)
+    supabase.from("order_issue_events").select("id,issue_id,actor_id,event_type,previous_status,new_status,note,created_at").order("created_at",{ascending:false}).limit(500),
+    supabase.from("user_report_events").select("id,report_id,actor_id,previous_status,new_status,created_at").order("created_at",{ascending:false}).limit(500)
   ]);
   if (shopsError || productsError || shopRisksError || productRisksError || reportsError || flaggedPostsError || flaggedCommentsError || accountFlagsError || orderIssuesError || orderIssueEventsError) {
-    target.innerHTML = '<div class="empty-card">Müraciətləri yükləmək olmadı: ' + escapeHtml((shopsError || productsError || shopRisksError || productRisksError || reportsError || flaggedPostsError || flaggedCommentsError || accountFlagsError || orderIssuesError || orderIssueEventsError).message) + '</div>';
+    target.innerHTML = '<div class="empty-card">Müraciətləri yükləmək olmadı: ' + escapeHtml((shopsError || productsError || shopRisksError || productRisksError || reportsError || flaggedPostsError || flaggedCommentsError || accountFlagsError || orderIssuesError || orderIssueEventsError || reportEventsError).message) + '</div>';
     return;
   }
   const ownerIds = [...new Set((shops || []).map(s => s.owner_id))];
@@ -1064,6 +1065,11 @@ async function showAdminPanel() {
   const reportUserIds=[...new Set([...(reports||[]).flatMap(report=>[report.reporter_id,report.reported_user_id]),...(accountFlags||[]).map(flag=>flag.user_id)])];
   const {data:reportPeople}=reportUserIds.length?await supabase.from("profiles").select("id,full_name,username").in("id",reportUserIds):{data:[]};
   const reportPeopleMap=Object.fromEntries((reportPeople||[]).map(person=>[person.id,person.full_name||person.username||"İstifadəçi"]));
+  const reportEventActorIds=[...new Set((reportEvents||[]).map(event=>event.actor_id).filter(Boolean))];
+  const {data:reportEventPeople}=reportEventActorIds.length?await supabase.from("profiles").select("id,full_name,username").in("id",reportEventActorIds):{data:[]};
+  const reportEventPeopleMap=Object.fromEntries((reportEventPeople||[]).map(person=>[person.id,person.full_name||person.username||"Administrator"]));
+  const reportEventsById={};
+  (reportEvents||[]).forEach(event=>{(reportEventsById[event.report_id] ||= []).push(event);});
   const moderationUserIds=[...new Set([...(flaggedPosts||[]).map(row=>row.author_id),...(flaggedComments||[]).map(row=>row.user_id)])];
   const {data:moderationPeople}=moderationUserIds.length?await supabase.from("profiles").select("id,full_name,username").in("id",moderationUserIds):{data:[]};
   const moderationPeopleMap=Object.fromEntries((moderationPeople||[]).map(person=>[person.id,person.full_name||person.username||"İstifadəçi"]));
@@ -1100,6 +1106,12 @@ async function showAdminPanel() {
     return 0;
   };
   const priorityLabels=["Adi prioritet","Yüksək prioritet","Təcili yoxlama"];
+  const reportStatusLabels={open:"Yeni",reviewing:"Baxılır",resolved:"Həll edildi",dismissed:"Əsassız"};
+  const reportEventMarkup=report=>{
+    const events=reportEventsById[report.id]||[];
+    if(!events.length)return '<div class="order-issue-history"><strong>Status tarixçəsi</strong><small class="muted">Hələ qərar dəyişikliyi yoxdur. Tarixçə bu mərhələdən etibarən qeydə alınır.</small></div>';
+    return '<div class="order-issue-history"><strong>Status tarixçəsi</strong>'+events.map(event=>'<div class="order-issue-event"><span>'+escapeHtml(reportEventPeopleMap[event.actor_id]||"Administrator")+'</span><small>'+new Date(event.created_at).toLocaleString("az-AZ")+' · '+escapeHtml(reportStatusLabels[event.previous_status]||event.previous_status)+' → '+escapeHtml(reportStatusLabels[event.new_status]||event.new_status)+'</small></div>').join("")+'</div>';
+  };
   const priorityCounts=[0,0,0];
   reportGroups.forEach(group=>priorityCounts[reportPriority(group)]++);
   const reportPrioritySummary='<div class="empty-card"><strong>Şikayət prioritetləri</strong><p class="muted">Təcili: '+priorityCounts[2]+' · Yüksək: '+priorityCounts[1]+' · Adi: '+priorityCounts[0]+'</p><small class="muted">Təkrar şikayətlər qruplaşdırılır. Bu göstərici avtomatik cəza deyil, admin üçün yoxlama siqnalıdır.</small></div>';
@@ -1113,7 +1125,7 @@ async function showAdminPanel() {
     const group=reportGroups.get(groupKey),priority=reportPriority(group);
     const targetReview=report.target_id?reviewTargetMap.get(report.target_id):null;
     const reviewAction=targetReview?'<div class="admin-actions"><span class="muted">'+(targetReview.status==="hidden"?"Rəy gizlədilib":"Rəy görünür")+'</span><button type="button" class="'+(targetReview.status==="hidden"?"primary-btn":"outline-btn")+'" data-review-moderate="'+escapeAttr(report.target_id)+'" data-review-moderate-type="'+escapeAttr(targetReview.type)+'" data-review-moderate-action="'+(targetReview.status==="hidden"?"restore":"hide")+'">'+(targetReview.status==="hidden"?"Rəyi yenidən göstər":"Rəyi gizlət")+'</button></div>':'';
-    return '<article class="seller-product admin-request"><div><strong>'+escapeHtml(priorityLabels[priority])+' · '+escapeHtml(reportLabels[report.category]||report.category)+'</strong><small>Bu rəy/hesab üzrə '+group.count+' şikayət · '+group.reporters.size+' fərqli şikayətçi · '+group.open+' açıq/baxılan</small><small>Şikayət edən: '+escapeHtml(reportPeopleMap[report.reporter_id]||"İstifadəçi")+' · Şikayət edilən: '+escapeHtml(reportPeopleMap[report.reported_user_id]||"İstifadəçi")+'</small>'+(targetReview?'<p><strong>'+escapeHtml(targetReview.label)+'</strong> · '+escapeHtml(targetReview.body||"Rəy mətni yoxdur")+'</p>':'')+(report.details?'<p>'+escapeHtml(report.details)+'</p>':'')+'<small>'+new Date(report.created_at).toLocaleString("az-AZ")+'</small></div>'+reviewAction+'<div class="admin-actions"><select data-report-status="'+escapeAttr(report.id)+'" data-previous="'+escapeAttr(report.status)+'"><option value="open" '+(report.status==="open"?"selected":"")+'>Yeni</option><option value="reviewing" '+(report.status==="reviewing"?"selected":"")+'>Baxılır</option><option value="resolved" '+(report.status==="resolved"?"selected":"")+'>Həll edildi</option><option value="dismissed" '+(report.status==="dismissed"?"selected":"")+'>Əsassız</option></select></div></article>';
+    return '<article class="seller-product admin-request"><div><strong>'+escapeHtml(priorityLabels[priority])+' · '+escapeHtml(reportLabels[report.category]||report.category)+'</strong><small>Bu rəy/hesab üzrə '+group.count+' şikayət · '+group.reporters.size+' fərqli şikayətçi · '+group.open+' açıq/baxılan</small><small>Şikayət edən: '+escapeHtml(reportPeopleMap[report.reporter_id]||"İstifadəçi")+' · Şikayət edilən: '+escapeHtml(reportPeopleMap[report.reported_user_id]||"İstifadəçi")+'</small>'+(targetReview?'<p><strong>'+escapeHtml(targetReview.label)+'</strong> · '+escapeHtml(targetReview.body||"Rəy mətni yoxdur")+'</p>':'')+(report.details?'<p>'+escapeHtml(report.details)+'</p>':'')+'<small>'+new Date(report.created_at).toLocaleString("az-AZ")+'</small>'+reportEventMarkup(report)+'</div>'+reviewAction+'<div class="admin-actions"><select data-report-status="'+escapeAttr(report.id)+'" data-previous="'+escapeAttr(report.status)+'"><option value="open" '+(report.status==="open"?"selected":"")+'>Yeni</option><option value="reviewing" '+(report.status==="reviewing"?"selected":"")+'>Baxılır</option><option value="resolved" '+(report.status==="resolved"?"selected":"")+'>Həll edildi</option><option value="dismissed" '+(report.status==="dismissed"?"selected":"")+'>Əsassız</option></select></div></article>';
   }).join(""):'<p class="muted">Şikayət yoxdur.</p>';
   const orderIssueLabels={late_delivery:"Çatdırılma gecikir",not_received:"Məhsul çatmayıb",damaged:"Məhsul zədəlidir",wrong_item:"Yanlış məhsul gəlib",missing_item:"Məhsulun hissəsi çatışmır",other:"Digər problem"};
   const orderIssueStatusLabels={open:"Yeni",responded:"Satıcı cavab verib",resolved:"Həll edildi",rejected:"Rədd edildi"};
@@ -1179,7 +1191,7 @@ async function showAdminPanel() {
     notify(hide?"Rəy gizlədildi.":"Rəy yenidən görünür.");
     await showAdminPanel();
   }));
-  target.querySelectorAll("[data-report-status]").forEach(select=>select.addEventListener("change",async()=>{const previous=select.dataset.previous||"open";select.disabled=true;const {error:updateError}=await supabase.from("user_reports").update({status:select.value}).eq("id",select.dataset.reportStatus);select.disabled=false;if(updateError){notify("Şikayət statusu dəyişmədi: "+updateError.message);select.value=previous;}else{select.dataset.previous=select.value;notify("Şikayət statusu yeniləndi.");}}));
+  target.querySelectorAll("[data-report-status]").forEach(select=>select.addEventListener("change",async()=>{const previous=select.dataset.previous||"open";select.disabled=true;const {error:updateError}=await supabase.from("user_reports").update({status:select.value}).eq("id",select.dataset.reportStatus);select.disabled=false;if(updateError){notify("Şikayət statusu dəyişmədi: "+updateError.message);select.value=previous;}else{select.dataset.previous=select.value;notify("Şikayət statusu və audit tarixçəsi yeniləndi.");await showAdminPanel();}}));
   target.querySelectorAll("[data-shop-approve],[data-shop-reject]").forEach(button => button.addEventListener("click", async () => {
     const id = button.dataset.shopApprove || button.dataset.shopReject;
     const status = button.dataset.shopApprove ? "approved" : "rejected";
