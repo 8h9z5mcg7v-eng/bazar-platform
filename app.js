@@ -267,10 +267,14 @@ async function setupMessageRealtime(session) {
       event: "UPDATE",
       schema: "public",
       table: "messages"
-    }, payload => {
+    }, async payload => {
       const message = payload.new;
-      if (message?.sender_id !== userId || !message.read_at ||
-          activeConversationId !== message.conversation_id) return;
+      if (message?.sender_id !== userId || activeConversationId !== message.conversation_id) return;
+      if (message.edited_at) {
+        await showConversation(activeConversationId);
+        return;
+      }
+      if (!message.read_at) return;
       const bubble = [...document.querySelectorAll("[data-message-id]")]
         .find(element => element.dataset.messageId === message.id);
       const meta = bubble?.querySelector("small");
@@ -1829,7 +1833,7 @@ async function showConversation(conversationId) {
   const otherId=conversation.user_one_id===session.user.id?conversation.user_two_id:conversation.user_one_id;
   const [{data: person}, {data: initialMessages, error}] = await Promise.all([
     supabase.from("profiles").select("full_name,username").eq("id",otherId).maybeSingle(),
-    supabase.from("messages").select("id,sender_id,body,created_at,read_at,reply_to_id").eq("conversation_id",conversationId).order("created_at",{ascending:true}).limit(200)
+    supabase.from("messages").select("id,sender_id,body,created_at,read_at,reply_to_id,edited_at").eq("conversation_id",conversationId).order("created_at",{ascending:true}).limit(200)
   ]);
   if (!error) {
     const { error: readError } = await supabase.from("messages").update({read_at:new Date().toISOString()})
@@ -1868,8 +1872,10 @@ async function showConversation(conversationId) {
       const replyRow = m.reply_to_id ? replyMap[m.reply_to_id] : null;
       const replyBody = replyRow ? (replyRow.body.match(/^\[\[BAZAR_(IMAGE|AUDIO):[^\]]+\]\](?:\n([\s\S]*))?$/)?.[2] || replyRow.body) : "";
       const replyHtml = replyRow ? '<div class="chat-quoted"><small>Cavab verilən mesaj</small><p>'+escapeHtml(replyBody.slice(0,180))+'</p></div>' : "";
-      const actionHtml = '<div class="chat-message-actions"><button type="button" class="text-btn chat-reply-btn" data-reply-id="'+escapeAttr(m.id)+'">Cavabla</button>'+(m.sender_id===session.user.id?'<button type="button" class="text-btn chat-delete-btn" data-delete-id="'+escapeAttr(m.id)+'">Sil</button>':"")+'</div>';
-      return '<div class="chat-bubble '+(m.sender_id===session.user.id?"mine":"")+'" data-message-id="'+escapeAttr(m.id)+'" data-search-text="'+escapeAttr((body+" "+replyBody).toLowerCase())+'">'+replyHtml+media+(body?'<p>'+escapeHtml(body)+'</p>':"")+actionHtml+'<small>'+new Date(m.created_at).toLocaleString("az-AZ")+(m.sender_id===session.user.id?(m.read_at?" · Oxundu":" · Göndərildi"):"")+'</small></div>';
+      const isOwn = m.sender_id === session.user.id;
+      const canEdit = isOwn && !/^\\[\\[BAZAR_(IMAGE|AUDIO):/.test(m.body) && Date.now() - new Date(m.created_at).getTime() <= 15 * 60 * 1000;
+      const actionHtml = '<div class="chat-message-actions"><button type="button" class="text-btn chat-reply-btn" data-reply-id="'+escapeAttr(m.id)+'">Cavabla</button>'+(canEdit?'<button type="button" class="text-btn chat-edit-btn" data-edit-id="'+escapeAttr(m.id)+'">Redaktə et</button>':"")+(isOwn?'<button type="button" class="text-btn chat-delete-btn" data-delete-id="'+escapeAttr(m.id)+'">Sil</button>':"")+'</div>';
+      return '<div class="chat-bubble '+(isOwn?"mine":"")+'" data-message-id="'+escapeAttr(m.id)+'" data-search-text="'+escapeAttr((body+" "+replyBody).toLowerCase())+'">'+replyHtml+media+(body?'<p>'+escapeHtml(body)+'</p>':"")+actionHtml+'<small>'+new Date(m.created_at).toLocaleString("az-AZ")+(isOwn?(m.read_at?" · Oxundu":" · Göndərildi")+(m.edited_at?" · Düzəliş edildi":""):"")+'</small></div>';
     }));
     history.innerHTML=rendered.join("");
   }
@@ -1892,6 +1898,7 @@ async function showConversation(conversationId) {
   history.addEventListener("click", async event => {
     const replyButton = event.target.closest("[data-reply-id]");
     const deleteButton = event.target.closest("[data-delete-id]");
+    const editButton = event.target.closest("[data-edit-id]");
     if (replyButton) {
       activeReplyId = replyButton.dataset.replyId;
       const target = messages.find(message => message.id === activeReplyId);
@@ -1900,6 +1907,21 @@ async function showConversation(conversationId) {
       replyPreview.innerHTML = '<span><strong>Cavab:</strong> '+escapeHtml(targetBody.slice(0,140))+'</span><button type="button" class="text-btn" id="cancelChatReply">Ləğv et</button>';
       document.getElementById("cancelChatReply").addEventListener("click", () => { activeReplyId=null; replyPreview.hidden=true; replyPreview.textContent=""; });
       messageInput.focus();
+      return;
+    }
+    if (editButton) {
+      const messageId = editButton.dataset.editId;
+      const target = messages.find(message => message.id === messageId);
+      if (!target || target.sender_id !== session.user.id || /^\\[\\[BAZAR_(IMAGE|AUDIO):/.test(target.body) || Date.now() - new Date(target.created_at).getTime() > 15 * 60 * 1000) return;
+      const nextBody = prompt("Mesajı redaktə et:", target.body);
+      if (nextBody === null) return;
+      if (!nextBody.trim() || nextBody.trim().length > 1000) { notify("Mesaj 1–1000 simvol olmalıdır."); return; }
+      editButton.disabled = true;
+      const {data: updatedMessage, error: editError} = await supabase.from("messages")
+        .update({body:nextBody.trim()}).eq("id",messageId).eq("sender_id",session.user.id)
+        .select("id,edited_at").maybeSingle();
+      if (editError || !updatedMessage) { notify("Mesaj redaktə edilmədi: "+(editError?.message || "İcazə yoxdur.")); editButton.disabled=false; return; }
+      await showConversation(conversationId);
       return;
     }
     if (deleteButton) {
