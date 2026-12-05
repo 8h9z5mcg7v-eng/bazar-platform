@@ -278,6 +278,15 @@
 .order-tracking-form input,.order-tracking-form textarea{width:100%;min-width:0;padding:10px 11px;border:1px solid #dce2e8;border-radius:9px;background:#fff;color:#26313d;font:inherit;font-size:13px}
 .order-tracking-form textarea{resize:vertical}
 .order-tracking-form button{justify-self:start;min-height:36px}
+.seller-delivery-summary{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:10px 0 14px;padding:13px;border:1px solid #e8edf2;border-radius:12px;background:#fafbfc}
+.seller-delivery-summary>div{display:flex;flex-direction:column;gap:3px}.seller-delivery-summary>div strong{font-size:20px;color:#273445}.seller-delivery-summary>div span{font-size:10px;color:#66717e}
+.seller-delivery-summary p{grid-column:1/-1;margin:0;color:#8993a0;font-size:11px}
+.seller-delivery-alert{display:grid;gap:3px;margin-top:11px;padding:10px 12px;border-radius:9px;font-size:11px}
+.seller-delivery-alert strong{font-size:11px}.seller-delivery-alert span{line-height:1.45}
+.seller-delivery-alert.overdue{background:#fff0ed;border:1px solid #f5c7bd;color:#a83c2c}
+.seller-delivery-alert.today{background:#fff6e8;border:1px solid #f0d7a8;color:#8b5a16}
+.seller-delivery-alert.soon{background:#eef6ff;border:1px solid #d5e5f8;color:#315d8a}
+@media(max-width:520px){.seller-delivery-summary{padding:11px;gap:8px}.seller-delivery-alert{padding:9px}}
 .order-delivery-info strong{font-weight:750;color:#344052}
 
 .order-message-btn{margin:10px 0 4px;min-height:38px}
