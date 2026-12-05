@@ -506,3 +506,8 @@
 .discover-viewer-media-wrap{touch-action:none}
 .discover-viewer-media{touch-action:none;user-select:none;-webkit-user-drag:none}
 .discover-viewer-prev,.discover-viewer-next{display:none!important}
+
+
+/* TikTok-style vertical navigation across the whole Discover post viewer */
+.discover-post-viewer,.discover-viewer-scroll{touch-action:none}
+.discover-viewer-comment-form input,.discover-viewer-comments input{touch-action:auto}
