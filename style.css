@@ -658,3 +658,12 @@
 .post-head .post-author-link:hover strong,.post-caption-author:hover{text-decoration:underline}
 .market-shop-card{cursor:pointer}
 .market-shop-card button{cursor:pointer}
+
+/* Instagram-style account and seller profile entry points */
+.market-shop-card{cursor:pointer}
+.market-shop-card button{position:relative;z-index:1}
+.shop-owner-profile-btn{margin-left:8px}
+.post-author-link,.profile-link-avatar,.post-caption-author{border:0;background:transparent;color:inherit;text-align:left;cursor:pointer;font:inherit;padding:0}
+.post-author-link{display:flex;flex-direction:column;align-items:flex-start;min-width:0}
+.post-author-link strong,.post-author-link small{display:block}
+.post-author-link:focus-visible,.post-caption-author:focus-visible{outline:2px solid #3797f0;outline-offset:3px;border-radius:5px}
