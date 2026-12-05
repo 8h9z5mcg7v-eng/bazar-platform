@@ -2236,8 +2236,8 @@ async function showProfile() {
     const phoneInput=document.getElementById("profilePhone");
     const message=document.getElementById("phoneVerificationMessage");
     const button=document.getElementById("sendPhoneOtp");
-    const phone=phoneInput.value.trim().replace(/[\\s()-]/g,"");
-    if(!/^\\+[1-9]\\d{7,14}$/.test(phone)){message.textContent="Nömrəni beynəlxalq formatda yaz: +994501234567";return;}
+    const phone=phoneInput.value.trim().replace(/[\s()-]/g,"");
+    if(!/^\+[1-9]\d{7,14}$/.test(phone)){message.textContent="Nömrəni beynəlxalq formatda yaz: +994501234567";return;}
     button.disabled=true;button.textContent="Göndərilir...";message.textContent="";
     const {error:phoneError}=await supabase.auth.updateUser({phone});
     button.disabled=false;button.textContent="SMS kodunu yenidən göndər";
@@ -2246,11 +2246,11 @@ async function showProfile() {
     message.textContent="SMS kodu göndərildi. Kodu 6 rəqəmli xanaya daxil et.";
   });
   document.getElementById("verifyPhoneOtp").addEventListener("click", async () => {
-    const phone=document.getElementById("profilePhone").value.trim().replace(/[\\s()-]/g,"");
+    const phone=document.getElementById("profilePhone").value.trim().replace(/[\s()-]/g,"");
     const token=document.getElementById("phoneOtp").value.trim();
     const message=document.getElementById("phoneVerificationMessage");
     const button=document.getElementById("verifyPhoneOtp");
-    if(!/^\\d{6}$/.test(token)){message.textContent="6 rəqəmli SMS kodunu daxil et.";return;}
+    if(!/^\d{6}$/.test(token)){message.textContent="6 rəqəmli SMS kodunu daxil et.";return;}
     button.disabled=true;button.textContent="Yoxlanılır...";
     const {error:verifyError}=await supabase.auth.verifyOtp({phone,token,type:"phone_change"});
     button.disabled=false;button.textContent="Kodu təsdiqlə";
