@@ -2055,13 +2055,14 @@ async function showPublicProfile(profileId) {
     if(error)notify("Şərh göndərilmədi: "+error.message);else{input.value="";await loadPostComments(postId);}
   }));
 }
+let discoverUserLimit = 80;
 async function showDiscover(focusPersonId = null) {
   const supabase = await supabasePromise;
   const { data: { session } } = await supabase.auth.getSession();
   const content = document.querySelector(".content");
   const currentId = session?.user?.id || null;
   const { data: people, error } = await supabase.from("profiles")
-    .select("id,full_name,username,bio").order("full_name",{ascending:true}).limit(80);
+    .select("id,full_name,username,bio").order("full_name",{ascending:true}).limit(discoverUserLimit);
   if(error){notify("İstifadəçiləri yükləmək olmadı: "+error.message);return;}
   const users=(people||[]).filter(p=>p.id!==currentId);
   let following=new Set();
@@ -2089,6 +2090,19 @@ async function showDiscover(focusPersonId = null) {
       </article>`;
     }).join(""):'<div class="empty-card"><h3>Hələ istifadəçi yoxdur</h3><p>Yeni üzvlər qoşulduqca burada görünəcəklər.</p></div>'}</div></div>`;
   document.getElementById("discoverBack").addEventListener("click",()=>location.reload());
+  if(users.length>=discoverUserLimit){
+    const more=document.createElement("button");
+    more.type="button";
+    more.className="text-btn discover-load-more";
+    more.textContent="Daha çox istifadəçi göstər";
+    more.addEventListener("click",async()=>{
+      more.disabled=true;
+      more.textContent="Yüklənir...";
+      discoverUserLimit+=80;
+      await showDiscover(focusPersonId);
+    });
+    content.querySelector(".discover-page").append(more);
+  }
   if(focusPersonId){
     const target=content.querySelector('[data-person-id="'+CSS.escape(focusPersonId)+'"]');
     if(target){target.scrollIntoView({behavior:"smooth",block:"center"});target.classList.add("focused-post");}
