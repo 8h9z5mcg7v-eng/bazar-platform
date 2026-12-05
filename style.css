@@ -765,3 +765,8 @@
 .own-profile-tile{content-visibility:auto;contain-intrinsic-size:180px 180px}
 .own-profile-tile img,.own-profile-tile video{background:#eef0f3}
 .own-profile-avatar img{display:block;object-fit:cover}
+
+.profile-load-more{display:block;width:min(92%,360px);min-height:44px;margin:18px auto 26px;padding:10px 18px;border:1px solid #d9dee5;border-radius:10px;background:var(--surface,#fff);color:var(--text,#263241);font-size:14px;font-weight:750;cursor:pointer}
+.profile-load-more:disabled{opacity:.6;cursor:wait}
+.profile-load-more[hidden]{display:none}
+@media(max-width:520px){.profile-load-more{width:calc(100% - 30px);margin:16px auto 24px}}
