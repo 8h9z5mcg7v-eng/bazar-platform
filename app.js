@@ -92,7 +92,43 @@ function setAuthMode(mode) {
   document.getElementById("authError").textContent = "";
 }
 function openAuth(mode = "login") {
-  ensureAuthDialog();
+  
+async function renderHomeHighlights() {
+  const target = document.getElementById("homeHighlights");
+  if (!target) return;
+  target.innerHTML = '<div class="home-highlight-loading">Məhsullar yüklənir...</div>';
+  try {
+    const supabase = await supabasePromise;
+    const { data: products, error } = await supabase.from("products")
+      .select("id,shop_id,name,price,image_url,category")
+      .eq("status", "approved").order("created_at", { ascending: false }).limit(8);
+    if (error) throw error;
+    if (!products?.length) {
+      target.innerHTML = '<div class="home-highlight-empty">Təsdiqlənmiş məhsullar əlavə edildikcə burada görünəcək.</div>';
+      return;
+    }
+    const shopIds = [...new Set(products.map(product => product.shop_id).filter(Boolean))];
+    const { data: shops, error: shopError } = await supabase.from("shops")
+      .select("id,name").eq("status", "approved").in("id", shopIds);
+    if (shopError) throw shopError;
+    const shopMap = Object.fromEntries((shops || []).map(shop => [shop.id, shop]));
+    target.innerHTML = products.map(product => {
+      const shop = shopMap[product.shop_id];
+      const image = product.image_url && /^https?:\\/\\//i.test(product.image_url)
+        ? '<img src="' + escapeAttr(product.image_url) + '" alt="' + escapeAttr(product.name) + '" loading="lazy">'
+        : '<span class="home-product-placeholder">BAZAR</span>';
+      return '<button type="button" class="home-product-card" data-home-shop="' + escapeAttr(product.shop_id) + '"><span class="home-product-image">' + image + '</span><span class="home-product-info"><small>' + escapeHtml(shop?.name || "BAZAR mağazası") + '</small><strong>' + escapeHtml(product.name) + '</strong><b>' + Number(product.price).toFixed(2) + ' AZN</b></span></button>';
+    }).join("");
+    target.querySelectorAll("[data-home-shop]").forEach(button => button.addEventListener("click", () => {
+      showMarketShop(button.dataset.homeShop).catch(error => notify("Mağaza açıla bilmədi: " + error.message));
+    }));
+  } catch (error) {
+    target.innerHTML = '<div class="home-highlight-empty">Məhsulları hazırda yükləmək olmadı. <button type="button" id="homeHighlightsRetry">Yenidən yoxla</button></div>';
+    target.querySelector("#homeHighlightsRetry")?.addEventListener("click", renderHomeHighlights);
+  }
+}
+
+ensureAuthDialog();
   setAuthMode(mode);
   document.getElementById("authDialog").showModal();
 }
@@ -3012,6 +3048,7 @@ document.getElementById("searchInput").addEventListener("keydown", async event =
 });
 supabasePromise.then(supabase => {
   renderSocialFeed();
+  renderHomeHighlights();
   supabase.auth.onAuthStateChange((event, session) => {
     // Defer Supabase calls until the auth callback has returned to avoid holding
     // the client's internal auth lock while profile/realtime requests run.
