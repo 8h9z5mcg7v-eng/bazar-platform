@@ -287,3 +287,6 @@
 @media(max-width:650px){.order-message-btn{width:100%}.chat-compose textarea{font-size:16px}}
 
 .chat-attachment-row{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin:10px 0;font-size:13px}.chat-attach-label{display:inline-flex;align-items:center;padding:9px 13px;border:1px solid var(--border,#ddd);border-radius:10px;cursor:pointer;font-weight:600}.chat-attachment-row input[type=file]{max-width:100%;font-size:13px}.chat-image-link{display:block;max-width:min(320px,100%);margin:4px 0 8px}.chat-image{display:block;width:auto;max-width:100%;max-height:320px;object-fit:contain;border-radius:12px}.chat-bubble .chat-image-link+ p{margin-top:6px}.chat-compose{gap:8px}.chat-compose textarea{width:100%}@media(max-width:650px){.chat-image{max-height:260px}.chat-attachment-row{align-items:flex-start;flex-direction:column}}
+
+
+.chat-audio-row{display:flex;align-items:center;gap:9px;flex-wrap:wrap;margin:9px 0 12px}.chat-audio-row audio{width:min(100%,320px);height:38px}.chat-audio-row #chatAudioStatus{font-size:11px;line-height:1.4}.chat-audio-player{display:block;width:min(100%,320px);height:42px;margin:5px 0 9px}.chat-audio-row button{min-height:36px}@media(max-width:650px){.chat-audio-row{align-items:flex-start;flex-direction:column}.chat-audio-row audio,.chat-audio-player{width:100%;max-width:100%}}
