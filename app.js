@@ -2411,6 +2411,7 @@ async function showDiscover(focusPersonId = null, append = false) {
       '<div class="discover-post-heading"><strong>Kəşf et</strong><span>Paylaşımlar</span></div><div class="discover-post-grid" id="discoverPostGrid">' + (cards || '<div class="empty-card"><h3>Hələ paylaşım yoxdur</h3><p>Yeni paylaşımlar burada görünəcək.</p></div>') + '</div></div>';
     document.getElementById("discoverBack").addEventListener("click", () => showHome());
     let discoverSearchRequest = 0;
+    const discoverSearchPostIds = new Set();
     const bindDiscoverResultClicks = () => {
       content.querySelectorAll("[data-discover-profile]:not([data-search-bound])").forEach(button => {
         button.dataset.searchBound = "1";
@@ -2429,6 +2430,13 @@ async function showDiscover(focusPersonId = null, append = false) {
     document.getElementById("discoverSearch").addEventListener("input", async event => {
       const term = event.target.value.trim().toLowerCase();
       const requestId = ++discoverSearchRequest;
+      for (let index = discoverPhotoPostIds.length - 1; index >= 0; index--) {
+        if (discoverSearchPostIds.has(discoverPhotoPostIds[index])) {
+          discoverPhotoPostIds.splice(index, 1);
+          discoverPhotoItems.splice(index, 1);
+        }
+      }
+      discoverSearchPostIds.clear();
       content.querySelectorAll(".discover-post-tile, .discover-story, .discover-store").forEach(tile => {
         tile.hidden = !(tile.dataset.discoverSearch || "").includes(term);
       });
@@ -2464,7 +2472,7 @@ async function showDiscover(focusPersonId = null, append = false) {
         ).join("");
         if (profileHtml) content.querySelector(".discover-story-row")?.insertAdjacentHTML("beforeend", profileHtml);
         if (shopHtml) content.querySelector(".discover-store-row")?.insertAdjacentHTML("beforeend", shopHtml);
-        const knownPostIds = new Set(discoverPhotoPostIds);
+        const knownPostIds = new Set(discoverPostRows.map(post => post.id));
         const remotePosts = (postResult.data || []).filter(post =>
           post.media_url && (post.media_url.startsWith("https://") || post.media_url.startsWith("http://")) && !knownPostIds.has(post.id));
         const remoteAuthorIds = [...new Set(remotePosts.map(post => post.author_id).filter(Boolean))];
@@ -2480,6 +2488,7 @@ async function showDiscover(focusPersonId = null, append = false) {
           const caption = post.caption || "";
           const mediaType = /\.(mp4|webm)(\?|$)/i.test(post.media_url) ? "video" : "image";
           discoverPhotoPostIds.push(post.id);
+          discoverSearchPostIds.add(post.id);
           discoverPhotoItems.push({
             src: post.media_url, mediaType, alt: author + " · " + caption,
             postId: post.id, authorId: post.author_id, author,
