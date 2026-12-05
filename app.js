@@ -2678,8 +2678,7 @@ async function showMessages() {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) { openAuth("login"); return; }
   const content = document.querySelector(".content");
-  content.innerHTML = '<div class="messages-page messages-list-page"><div class="messages-top"><div><h2>Mesajlar</h2><p>Şəxsi söhbətlərin</p></div><button class="messages-back-home" id="messagesBack">← Ana səhifə</button></div><label class="conversation-search"><span>⌕</span><input id="conversationSearch" type="search" placeholder="Axtar" autocomplete="off"></label><div id="conversationList" class="conversation-list"><p class="messages-loading">Yüklənir...</p></div></div>';
-  document.getElementById("messagesBack").addEventListener("click", () => showHome());
+  content.innerHTML = '<div class="messages-page dm messages-list-page" id="dm"><aside class="list"><h2>Mesajlar</h2><label class="search"><input id="conversationSearch" type="search" placeholder="Axtar" aria-label="Axtar" autocomplete="off"></label><div id="conversationList" class="convs"><p class="messages-loading">Yüklənir...</p></div></aside><section class="chat" id="chat"><div class="empty">Söhbət seçin</div></section></div>';
   const { data: conversations, error } = await supabase.from("conversations")
     .select("id,user_one_id,user_two_id,created_at")
     .or("user_one_id.eq." + session.user.id + ",user_two_id.eq." + session.user.id)
@@ -2712,8 +2711,8 @@ async function showMessages() {
     const bTime = new Date(latestMap[b.id]?.created_at || b.created_at).getTime();
     return bTime-aTime;
   });
-  list.innerHTML = '<div id="conversationRows" class="conversation-list"></div>';
-  const rows = document.getElementById("conversationRows");
+  list.innerHTML = "";
+  const rows = list;
   const renderRows = (term = "") => {
     const query = term.trim().toLocaleLowerCase("az");
     const filtered = orderedConversations.filter(c=>{
@@ -2741,7 +2740,7 @@ async function showMessages() {
       const avatar=person.avatar_url
         ? '<img src="'+escapeAttr(person.avatar_url)+'" alt="" loading="lazy">'
         : escapeHtml((person.full_name||"B").trim().charAt(0).toUpperCase());
-      return '<button class="conversation-row '+(unread?"has-unread":"")+'" data-conversation-id="'+escapeAttr(c.id)+'"><span class="person-avatar">'+avatar+'</span><span class="conversation-meta"><strong>'+escapeHtml(person.full_name||person.username||"BAZAR istifadəçisi")+'</strong><small>'+escapeHtml(preview)+'</small></span><span class="conversation-time">'+escapeHtml(timeLabel)+'</span>'+(unread?'<span class="conversation-unread">'+unread+'</span>':'')+'<span class="conversation-arrow">›</span></button>';
+      return '<button class="conv '+(unread?"unread":"")+'" data-conversation-id="'+escapeAttr(c.id)+'"><span class="av">'+(person.avatar_url?'<img src="'+escapeAttr(person.avatar_url)+'" alt="" loading="lazy">':escapeHtml((person.full_name||"B").trim().charAt(0).toUpperCase()))+'</span><span class="ci"><span class="cn">'+escapeHtml(person.full_name||person.username||"BAZAR istifadəçisi")+'</span><span class="cl">'+escapeHtml(preview)+'</span></span><span class="dot"></span></button>';
     }).join("");
     rows.querySelectorAll("[data-conversation-id]").forEach(btn=>btn.addEventListener("click",()=>showConversation(btn.dataset.conversationId)));
   };
@@ -2777,8 +2776,11 @@ async function showConversation(conversationId) {
   const content=document.querySelector(".content");
   const name=person?.full_name||"BAZAR istifadəçisi";
   const avatarMarkup=person?.avatar_url?'<img src="'+escapeAttr(person.avatar_url)+'" alt="" loading="lazy">':escapeHtml((name||"B").trim().charAt(0).toUpperCase());
-  content.innerHTML='<div class="messages-page messages-chat-page"><div class="messages-chat-head"><button class="messages-back" id="backMessages" aria-label="Geri">‹</button><span class="messages-avatar">'+avatarMarkup+'</span><div class="messages-chat-title"><strong>'+escapeHtml(name)+'</strong><small class="chat-presence-status" id="chatPresenceStatus">Qoşulur...</small></div><button class="messages-head-action" type="button" aria-label="Zəng">☎</button><button class="messages-head-action" type="button" aria-label="Video zəng">▣</button></div><div class="chat-box"><input id="chatSearch" class="chat-search" type="search" placeholder="Mesajlarda axtar..." aria-label="Mesajlarda axtar" /><div id="chatSearchCount" class="muted chat-search-count"></div><div class="chat-history" id="chatHistory"></div><form id="sendMessageForm" class="chat-compose"><div id="chatReplyPreview" class="chat-reply-preview" hidden></div><textarea name="body" rows="1" maxlength="1000" placeholder="Mesaj yaz..." aria-label="Mesaj yaz"></textarea><div class="chat-attachment-row"><label class="chat-attach-label" for="chatImage" aria-label="Şəkil əlavə et">▧</label><input id="chatImage" name="image" type="file" accept="image/jpeg,image/png,image/webp" /><span class="muted">Şəkil əlavə et</span></div><div class="chat-audio-row"><button class="outline-btn" type="button" id="chatRecordAudio">🎙 Səs yaz</button><span id="chatAudioStatus" class="muted">Mikrofon yalnız düyməyə basanda aktivləşir.</span><audio id="chatAudioPreview" controls hidden></audio><button class="text-btn" type="button" id="chatClearAudio" hidden>Sil</button></div><button class="primary-btn" type="submit">Göndər</button></form></div></div>';
-  document.getElementById("backMessages").addEventListener("click",showMessages);
+  const messengerChat=document.getElementById("chat");
+  if(!messengerChat){notify("Mesajlar bölməsi yenilənmədi. Yenidən aç.");return;}
+  document.getElementById("dm").classList.add("open");
+  messengerChat.innerHTML='<div class="head"><button class="cb back" id="backMessages" aria-label="Geri">‹</button><span class="av messages-avatar">'+avatarMarkup+'</span><div class="nm"><b>'+escapeHtml(name)+'</b><small class="chat-presence-status" id="chatPresenceStatus">Qoşulur...</small></div><button class="cb" type="button" aria-label="Zəng">☎</button><button class="cb" type="button" aria-label="Video zəng">▣</button></div><div class="chat-box"><input id="chatSearch" class="chat-search" type="search" placeholder="Mesajlarda axtar..." aria-label="Mesajlarda axtar" /><div id="chatSearchCount" class="muted chat-search-count"></div><div class="chat-history" id="chatHistory"></div><form id="sendMessageForm" class="chat-compose"><div id="chatReplyPreview" class="chat-reply-preview" hidden></div><textarea name="body" rows="1" maxlength="1000" placeholder="Mesaj yaz..." aria-label="Mesaj yaz"></textarea><div class="chat-attachment-row"><label class="chat-attach-label" for="chatImage" aria-label="Şəkil əlavə et">▧</label><input id="chatImage" name="image" type="file" accept="image/jpeg,image/png,image/webp" /><span class="muted">Şəkil əlavə et</span></div><div class="chat-audio-row"><button class="outline-btn" type="button" id="chatRecordAudio">🎙 Səs yaz</button><span id="chatAudioStatus" class="muted">Mikrofon yalnız düyməyə basanda aktivləşir.</span><audio id="chatAudioPreview" controls hidden></audio><button class="text-btn" type="button" id="chatClearAudio" hidden>Sil</button></div><button class="primary-btn" type="submit">Göndər</button></form></div>';
+  document.getElementById("backMessages").addEventListener("click",async()=>{document.getElementById("dm")?.classList.remove("open");activeConversationId=null;await stopConversationPresence();});
   const presenceChannel = await startConversationPresence(supabase, conversationId, session.user.id, otherId);
   renderConversationPresence(presenceChannel.presenceState(), otherId);
   const history=document.getElementById("chatHistory");
