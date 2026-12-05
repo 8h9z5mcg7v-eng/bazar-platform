@@ -749,3 +749,14 @@
  .own-profile-actions button{height:40px;font-size:12px}
  .own-profile-grid{gap:2px}
 }
+
+.bazar-public-profile{width:100%;max-width:760px;margin:0 auto;padding:0 0 88px}
+.bazar-public-profile .own-profile-card{padding-top:8px}
+.bazar-public-profile .own-profile-actions{grid-template-columns:1fr 1fr 44px}
+.bazar-public-profile .own-profile-actions .follow-btn,.bazar-public-profile .own-profile-actions .message-btn{border:0;border-radius:9px;background:#edf0f3;color:#202b38;font-weight:800}
+.bazar-public-profile .own-profile-actions .follow-btn.following{background:#e3e7ec}
+.bazar-public-profile .public-report-row{margin-top:-5px;text-align:right}
+.bazar-public-profile .own-profile-tabs{margin-top:8px}
+.public-text-posts{padding:16px}
+.public-text-posts h3{font-size:15px}
+@media(max-width:520px){.bazar-public-profile{padding-bottom:92px}.bazar-public-profile .own-profile-card{padding-left:15px;padding-right:15px}}
