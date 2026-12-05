@@ -648,6 +648,35 @@ async function showSellerCabinet() {
   }
   const statusLabel = shop.status === "approved" ? "Təsdiqlənib" : shop.status === "rejected" ? "Rədd edilib" : "Yoxlanılır";
   let productRows = [];
+  let sellerStatsHtml = "";
+  if (shop.status === "approved") {
+    const { data: shopProductIds, error: idsError } = await supabase.from("products").select("id").eq("shop_id", shop.id);
+    if (idsError) notify("Məhsul siyahısı statistikaya yüklənmədi: " + idsError.message);
+    const productIds = (shopProductIds || []).map(product => product.id);
+    let orderRows = [];
+    if (productIds.length) {
+      const { data: sellerOrders, error: sellerOrdersError } = await supabase.from("orders").select("product_id,quantity,total,status,created_at").in("product_id", productIds).order("created_at", { ascending: false }).limit(500);
+      if (sellerOrdersError) notify("Satış statistikası yüklənmədi: " + sellerOrdersError.message);
+      else orderRows = sellerOrders || [];
+    }
+    const completedRows = orderRows.filter(order => order.status === "completed");
+    const pendingCount = orderRows.filter(order => order.status === "pending").length;
+    const activeCount = orderRows.filter(order => ["confirmed", "shipped", "delivered"].includes(order.status)).length;
+    const completedUnits = completedRows.reduce((sum, order) => sum + Number(order.quantity || 0), 0);
+    const completedRevenue = completedRows.reduce((sum, order) => sum + Number(order.total || 0), 0);
+    const productSales = new Map();
+    completedRows.forEach(order => productSales.set(order.product_id, (productSales.get(order.product_id) || 0) + Number(order.quantity || 0)));
+    const topProducts = [...productSales.entries()].sort((a,b) => b[1]-a[1]).slice(0,3).map(([productId, units]) => { const product = productRows.find(item => item.id === productId); return product ? '<li><span>' + escapeHtml(product.name) + '</span><strong>' + units + ' ədəd</strong></li>' : ""; }).filter(Boolean).join("");
+    sellerStatsHtml = '<section class="seller-card"><h3>Satış statistikası</h3><div class="seller-stats-grid">' +
+      '<div class="seller-stat"><span>Ümumi sifariş</span><strong>' + orderRows.length + '</strong></div>' +
+      '<div class="seller-stat"><span>Gözləyən</span><strong>' + pendingCount + '</strong></div>' +
+      '<div class="seller-stat"><span>İcrada</span><strong>' + activeCount + '</strong></div>' +
+      '<div class="seller-stat"><span>Tamamlanan</span><strong>' + completedRows.length + '</strong></div>' +
+      '<div class="seller-stat seller-stat-highlight"><span>Təsdiqlənmiş satış</span><strong>' + completedRevenue.toFixed(2) + ' AZN</strong></div>' +
+      '<div class="seller-stat"><span>Satılan məhsul</span><strong>' + completedUnits + ' ədəd</strong></div></div>' +
+      '<h4>Ən çox satılan məhsullar</h4>' + (topProducts ? '<ol class="seller-top-products">' + topProducts + '</ol>' : '<p class="muted">Tamamlanmış satış yoxdur.</p>') +
+      '<p class="muted seller-stats-note">Məbləğ yalnız tamamlanmış sifarişlər əsasında hesablanır; komissiya və çatdırılma xərcləri çıxılmayıb.</p></section>';
+  }
   if (shop.status === "approved") {
     const { data, error: productError } = await supabase.from("products")
       .select("id,name,description,price,category,status,created_at,image_url,image_urls").eq("shop_id", shop.id).order("created_at", { ascending: false });
@@ -662,6 +691,7 @@ async function showSellerCabinet() {
       ${shop.status === "pending" ? '<p class="seller-note">Mağazan administrator tərəfindən yoxlanılır. Təsdiqdən sonra məhsul əlavə edə biləcəksən.</p>' : ""}
       ${shop.status === "rejected" ? '<p class="seller-note">Mağaza müraciətin təsdiqlənməyib. Dəstək üçün bizimlə əlaqə saxla.</p>' : ""}
     </section>
+    ${sellerStatsHtml}
     <section class="seller-card"><h3>Mağazanın görünüşü</h3>
       <p class="muted">Loqo və örtük şəkli mağaza səhifəndə görünəcək. JPG, PNG, WEBP və GIF — maksimum 10 MB.</p>
       <form id="shopBrandingForm" class="seller-form">
