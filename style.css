@@ -265,3 +265,13 @@
 .order-timeline li small{color:#8993a0;font-size:10px;line-height:1.4}
 .order-timeline-empty{margin-top:12px;color:#8993a0;font-size:11px}
 .order-card [data-confirm-received]{margin-top:12px}
+
+
+/* Seller delivery tracking editor */
+.order-tracking-form{display:grid;gap:9px;margin:13px 0;padding:13px;border:1px solid #e6ebf0;border-radius:12px;background:#fbfcfd}
+.order-tracking-form>strong{font-size:12px;color:#344052}
+.order-tracking-form label{display:grid;gap:5px;color:#667181;font-size:11px;font-weight:650}
+.order-tracking-form input,.order-tracking-form textarea{width:100%;min-width:0;padding:10px 11px;border:1px solid #dce2e8;border-radius:9px;background:#fff;color:#26313d;font:inherit;font-size:13px}
+.order-tracking-form textarea{resize:vertical}
+.order-tracking-form button{justify-self:start;min-height:36px}
+.order-delivery-info strong{font-weight:750;color:#344052}
