@@ -813,3 +813,31 @@
 .discover-comments-sheet .discover-viewer-comment-form button{font-size:13px;padding:8px 2px}
 @keyframes commentsSheetIn{from{transform:translateY(28px);opacity:.7}to{transform:translateY(0);opacity:1}}
 @media(min-width:700px){.discover-comments-sheet{left:50%;right:auto;width:min(100%,620px);transform:translateX(-50%);border-radius:18px 18px 0 0}}
+
+/* Clean, readable Instagram-style comments */
+.discover-comments-backdrop{background:rgba(12,16,23,.58);backdrop-filter:blur(2px)}
+.discover-comments-sheet{height:min(78dvh,720px);padding:7px 0 max(10px,env(safe-area-inset-bottom));border-radius:20px 20px 0 0;box-shadow:0 -12px 38px rgba(0,0,0,.18)}
+.discover-comments-grabber{margin:2px auto 9px}
+.discover-comments-sheet-head{height:48px;min-height:48px;border-bottom:1px solid #f0f1f3}
+.discover-comments-sheet-head strong{font-size:15px;letter-spacing:.1px}
+.discover-comments-close{right:12px;top:5px;width:36px;height:36px;border-radius:50%;font-size:25px}
+.discover-comments-sheet .discover-viewer-comments{padding:12px 16px 20px;overscroll-behavior:contain;scrollbar-width:thin}
+.discover-comments-sheet .comment-thread{padding:3px 0 10px}
+.discover-comments-sheet .comment-item{display:flex;align-items:flex-start;gap:10px;padding:8px 0}
+.discover-comments-sheet .comment-avatar{width:36px;height:36px;flex:0 0 36px;border-radius:50%;display:grid;place-items:center;background:#edf1f6;color:#596779;font-size:12px;font-weight:800}
+.discover-comments-sheet .comment-content{gap:4px;padding-top:1px}
+.discover-comments-sheet .comment-meta{display:flex;align-items:baseline;gap:8px;flex-wrap:wrap}
+.discover-comments-sheet .comment-meta strong{font-size:12px;color:#222b36}
+.discover-comments-sheet .comment-meta time{font-size:10px;color:#9aa1ab}
+.discover-comments-sheet .comment-content p{margin:0;color:#343b45;font-size:13px;line-height:1.45;overflow-wrap:anywhere}
+.discover-comments-sheet .comment-delete-btn{width:28px;height:28px;flex:0 0 28px;border-radius:50%;font-size:14px;letter-spacing:1px}
+.discover-comments-sheet .comment-reply-btn{margin:0 0 7px 46px;padding:3px 0;font-weight:700}
+.discover-comments-sheet .comment-replies{margin:2px 0 0 44px;padding-left:10px;border-left:2px solid #f0f1f3}
+.discover-comments-sheet .comment-reply-form{margin:4px 0 10px 44px}
+.discover-comments-sheet .discover-viewer-comments>.muted{margin:22px 8px;text-align:center;color:#8a929e;font-size:13px}
+.discover-comments-sheet .discover-viewer-comment-form{gap:9px;padding:11px 14px 5px;border-top:1px solid #eceef1;background:#fff}
+.discover-comment-user-avatar{width:35px;height:35px;flex:0 0 35px}
+.discover-comments-sheet .discover-viewer-comment-form input{height:42px;border-color:#e6e9ee;background:#f7f8fa;font-size:13px}
+.discover-comments-sheet .discover-viewer-comment-form button{padding:9px 4px;color:#1688e8;font-weight:800}
+.discover-comments-sheet .discover-viewer-comment-form button:disabled{opacity:.45}
+@media(min-width:700px){.discover-comments-sheet{left:50%;width:min(100%,560px);height:min(76dvh,680px);border-radius:20px 20px 0 0}}
