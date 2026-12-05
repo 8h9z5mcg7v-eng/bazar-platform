@@ -775,3 +775,14 @@
 .own-profile-grid[data-mode="reels"] .own-profile-tile{background:#101114}
 .own-profile-grid[data-mode="reels"] .own-video-mark{font-size:23px;top:8px;right:9px;text-shadow:0 2px 6px #000}
 .own-profile-tabs button[data-own-tab="videos"].active,.own-profile-tabs button[data-public-tab="videos"].active{color:var(--text,#263241)}
+
+/* Reels action rail: clear labels and live engagement counts */
+.discover-viewer-actions{right:12px;bottom:max(118px,calc(105px + env(safe-area-inset-bottom)));gap:7px;align-items:center}
+.discover-viewer-actions>div{align-items:center;gap:5px}
+.discover-viewer-actions button{width:44px;height:42px;display:grid;place-items:center;font-size:29px!important;padding:0!important}
+.discover-action-label{display:block;min-width:48px;margin:0 0 8px;text-align:center;color:#fff;font-size:10px;font-weight:750;line-height:1.15;text-shadow:0 1px 3px #000}
+.discover-viewer-actions button:disabled{opacity:.55}
+.discover-viewer-actions button:focus-visible{outline:2px solid #fff;outline-offset:2px;border-radius:50%}
+.discover-viewer-likes{font-size:13px;font-weight:800;text-shadow:0 1px 3px #000}
+.discover-viewer-video{width:100%!important;height:100%!important;max-height:none!important;aspect-ratio:auto!important;object-fit:cover!important;background:#000!important}
+@media(max-width:520px){.discover-viewer-actions{right:9px}.discover-viewer-overlay{padding-left:13px;padding-right:66px}}
