@@ -2099,15 +2099,24 @@ function openDiscoverPostViewer(items, startIndex = 0) {
   const comments=viewer.querySelector(".discover-viewer-comments");
   const commentForm=viewer.querySelector(".discover-viewer-comment-form");
   let activePost=null;
-  let touchX=0,touchY=0;
+  let swipeStart=null;
   const close=()=>{viewer.remove();document.removeEventListener("keydown",onKey);};
   const move=direction=>{if(posts.length<2)return;current=(current+direction+posts.length)%posts.length;render();};
   const onKey=event=>{if(event.key==="Escape")close();if(event.key==="ArrowUp")move(1);if(event.key==="ArrowDown")move(-1);};
   document.addEventListener("keydown",onKey);
   back.addEventListener("click",close);
   viewer.addEventListener("click",event=>{if(event.target===viewer)close();});
-  viewer.addEventListener("touchstart",event=>{const t=event.changedTouches?.[0];if(!t)return;const target=event.target;if(target.closest("input,textarea,button,select,[contenteditable='true']")){touchX=0;touchY=0;return;}touchX=t.clientX;touchY=t.clientY;},{passive:true});
-  viewer.addEventListener("touchend",event=>{const t=event.changedTouches?.[0];if(!t||(!touchX&&!touchY))return;const dx=t.clientX-touchX,dy=t.clientY-touchY;touchX=0;touchY=0;if(Math.abs(dy)>55&&Math.abs(dy)>Math.abs(dx)*1.15)move(dy<0?1:-1);},{passive:true});
+  viewer.addEventListener("pointerdown",event=>{
+    if(event.pointerType!=="touch")return;
+    swipeStart={x:event.clientX,y:event.clientY,id:event.pointerId};
+  },{passive:true});
+  viewer.addEventListener("pointerup",event=>{
+    if(!swipeStart||event.pointerId!==swipeStart.id)return;
+    const dx=event.clientX-swipeStart.x,dy=event.clientY-swipeStart.y;
+    swipeStart=null;
+    if(Math.abs(dy)>45&&Math.abs(dy)>Math.abs(dx)*1.1)move(dy<0?1:-1);
+  },{passive:true});
+  viewer.addEventListener("pointercancel",()=>{swipeStart=null;},{passive:true});
   async function refreshEngagement(post) {
     const supabase=await supabasePromise;
     const [{count:likeCount},{count:commentCount},{data:{session}}]=await Promise.all([
