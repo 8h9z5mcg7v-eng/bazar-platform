@@ -1087,7 +1087,7 @@ async function showAdminPanel() {
   const decisionStatusLabels={pending:"Gözləyirdi",approved:"Təsdiqləndi",rejected:"Rədd edildi"};
   const renderDecisionHistory=(events)=>events.map(event=>'<article class="seller-product admin-request"><div><strong>'+(event.entity_type==="shop"?"Mağaza":"Məhsul")+': '+escapeHtml(decisionEntityMap[event.entity_type+":"+event.entity_id]||"Silinmiş və ya tapılmayan qeyd")+'</strong><small>'+escapeHtml(decisionStatusLabels[event.previous_status]||event.previous_status)+' → '+escapeHtml(decisionStatusLabels[event.new_status]||event.new_status)+'</small><small>Qərar verən: '+escapeHtml(decisionActorMap[event.actor_id]||"Administrator")+' · '+new Date(event.created_at).toLocaleString("az-AZ")+'</small>'+(event.reason?'<p class="muted">Səbəb: '+escapeHtml(event.reason)+'</p>':'')+'</div></article>').join("")||'<p class="muted">Bu filtrə uyğun qərar tapılmadı.</p>';
   const decisionActorOptions=(decisionActorIds||[]).map(id=>'<option value="'+escapeAttr(id)+'">'+escapeHtml(decisionActorMap[id]||"Administrator")+'</option>').join("");
-  const decisionHistoryMarkup='<div class="filter-row" style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0"><select data-decision-type aria-label="Qərar növü"><option value="all">Bütün qeydlər</option><option value="shop">Yalnız mağazalar</option><option value="product">Yalnız məhsullar</option></select><select data-decision-status aria-label="Qərar statusu"><option value="all">Bütün statuslar</option><option value="approved">Təsdiqləndi</option><option value="rejected">Rədd edildi</option></select><select data-decision-actor aria-label="Administrator"><option value="all">Bütün administratorlar</option>'+decisionActorOptions+'</select><input data-decision-from type="date" aria-label="Başlanğıc tarixi"><input data-decision-to type="date" aria-label="Son tarix"><input data-decision-search type="search" placeholder="Mağaza və ya məhsul axtar" aria-label="Mağaza və ya məhsul axtar"></div><div data-decision-results>'+renderDecisionHistory(decisionEvents||[])+'</div>';
+  const decisionHistoryMarkup='<div class="filter-row" style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0"><select data-decision-type aria-label="Qərar növü"><option value="all">Bütün qeydlər</option><option value="shop">Yalnız mağazalar</option><option value="product">Yalnız məhsullar</option></select><select data-decision-status aria-label="Qərar statusu"><option value="all">Bütün statuslar</option><option value="approved">Təsdiqləndi</option><option value="rejected">Rədd edildi</option></select><select data-decision-actor aria-label="Administrator"><option value="all">Bütün administratorlar</option>'+decisionActorOptions+'</select><input data-decision-from type="date" aria-label="Başlanğıc tarixi"><input data-decision-to type="date" aria-label="Son tarix"><input data-decision-search type="search" placeholder="Mağaza və ya məhsul axtar" aria-label="Mağaza və ya məhsul axtar"></div><div style="display:flex;justify-content:flex-end;margin:8px 0"><button type="button" class="outline-btn" data-decision-export>CSV hesabatını endir</button></div><div data-decision-results>'+renderDecisionHistory(decisionEvents||[])+'</div>';
   const ownerMap = Object.fromEntries((owners || []).map(p => [p.id,p.full_name || "İstifadəçi"]));
   const shopMap = Object.fromEntries((productShops || []).map(s => [s.id,s.name]));
   const shopRiskMap=Object.fromEntries((shopRisks||[]).map(row=>[row.shop_id,row]));
@@ -1207,6 +1207,7 @@ async function showAdminPanel() {
     await showAdminPanel();
   }));
   target.querySelectorAll("[data-report-status]").forEach(select=>select.addEventListener("change",async()=>{const previous=select.dataset.previous||"open";select.disabled=true;const {error:updateError}=await supabase.from("user_reports").update({status:select.value}).eq("id",select.dataset.reportStatus);select.disabled=false;if(updateError){notify("Şikayət statusu dəyişmədi: "+updateError.message);select.value=previous;}else{select.dataset.previous=select.value;notify("Şikayət statusu və audit tarixçəsi yeniləndi.");await showAdminPanel();}}));
+  let filteredDecisionEvents=decisionEvents||[];
   const decisionFilterControls=target.querySelectorAll("[data-decision-type],[data-decision-status],[data-decision-actor],[data-decision-from],[data-decision-to],[data-decision-search]");
   const applyDecisionFilters=()=>{
     const type=target.querySelector("[data-decision-type]")?.value||"all";
@@ -1221,9 +1222,19 @@ async function showAdminPanel() {
       const entity=(decisionEntityMap[event.entity_type+":"+event.entity_id]||"").toLocaleLowerCase("az");
       return (type==="all"||event.entity_type===type)&&(status==="all"||event.new_status===status)&&(actor==="all"||event.actor_id===actor)&&(!from||date>=from)&&(!to||date<=to)&&(!search||entity.includes(search));
     });
+    filteredDecisionEvents=filtered;
     const results=target.querySelector("[data-decision-results]");
     if(results)results.innerHTML=renderDecisionHistory(filtered);
   };
+  target.querySelector("[data-decision-export]")?.addEventListener("click",()=>{
+    const headers=["Qərar tarixi","Obyekt növü","Obyekt adı","Əvvəlki status","Yeni status","Administrator","Səbəb"];
+    const labels={pending:"Gözləyirdi",approved:"Təsdiqləndi",rejected:"Rədd edildi"};
+    const csvCell=value=>{let textValue=String(value??"");if(/^[=+\\-@\\t\\r]/.test(textValue))textValue="\\u0027"+textValue;return '"' + textValue.replace(/"/g,'""') + '"' };
+    const rows=filteredDecisionEvents.map(event=>[new Date(event.created_at).toLocaleString("az-AZ"),event.entity_type==="shop"?"Mağaza":"Məhsul",decisionEntityMap[event.entity_type+":"+event.entity_id]||"Tapılmadı",labels[event.previous_status]||event.previous_status,labels[event.new_status]||event.new_status,decisionActorMap[event.actor_id]||"Administrator",event.reason||""]);
+    const csv="\\uFEFF"+[headers,...rows].map(row=>row.map(csvCell).join(",")).join("\\r\\n");
+    const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8;"}));
+    const link=document.createElement("a");link.href=url;link.download="bazar-admin-qerar-tarixcesi-"+new Date().toISOString().slice(0,10)+".csv";document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
+  });
   decisionFilterControls.forEach(control=>control.addEventListener(control.tagName==="INPUT"?"input":"change",applyDecisionFilters));
   target.querySelectorAll("[data-shop-approve],[data-shop-reject]").forEach(button => button.addEventListener("click", async () => {
     const id = button.dataset.shopApprove || button.dataset.shopReject;
