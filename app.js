@@ -2406,7 +2406,7 @@ async function showDiscover(focusPersonId = null, append = false) {
       ((shop.description || "").startsWith("DEMO MAĞAZA") ? '<em>DEMO</em>' : '') + '</button>').join("");
     content.innerHTML = '<div class="discover-page discover-explore"><div class="discover-topbar">' +
       '<label class="discover-search"><span>⌕</span><input id="discoverSearch" type="search" placeholder="Ara" aria-label="Kəşf et axtarışı"></label>' +
-      '<button class="discover-bookmark" id="discoverSaved" type="button" aria-label="Yadda saxlanılan paylaşımlar" title="Yadda saxlanılanlar">♧</button></div>' +
+      '<button class="discover-bookmark" id="discoverSaved" type="button" aria-label="Yadda saxlanılan paylaşımlar" title="Yadda saxlanılanlar"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 4.5A1.5 1.5 0 0 1 7.5 3h9A1.5 1.5 0 0 1 18 4.5V21l-6-4-6 4V4.5Z"/></svg></button></div>' +
       '<div class="discover-search-results" id="discoverSearchResults" hidden>' +
       '<section class="discover-social-section"><div class="discover-subheading"><strong>İstifadəçilər</strong></div><div class="discover-story-row">' + (stories || '') + '</div></section>' +
       '<section class="discover-social-section"><div class="discover-subheading"><strong>Mağazalar</strong></div><div class="discover-store-row">' + (storeCards || '') + '</div></section></div>' +
