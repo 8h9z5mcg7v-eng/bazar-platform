@@ -1229,9 +1229,9 @@ async function showAdminPanel() {
   target.querySelector("[data-decision-export]")?.addEventListener("click",()=>{
     const headers=["Qərar tarixi","Obyekt növü","Obyekt adı","Əvvəlki status","Yeni status","Administrator","Səbəb"];
     const labels={pending:"Gözləyirdi",approved:"Təsdiqləndi",rejected:"Rədd edildi"};
-    const csvCell=value=>{let textValue=String(value??"");if(/^[=+\\-@\\t\\r]/.test(textValue))textValue="\\u0027"+textValue;return '"' + textValue.replace(/"/g,'""') + '"' };
+    const csvCell=value=>{let textValue=String(value??"");if(/^[=+\-@\t\r]/.test(textValue))textValue="'"+textValue;return '"' + textValue.replace(/"/g,'""') + '"' };
     const rows=filteredDecisionEvents.map(event=>[new Date(event.created_at).toLocaleString("az-AZ"),event.entity_type==="shop"?"Mağaza":"Məhsul",decisionEntityMap[event.entity_type+":"+event.entity_id]||"Tapılmadı",labels[event.previous_status]||event.previous_status,labels[event.new_status]||event.new_status,decisionActorMap[event.actor_id]||"Administrator",event.reason||""]);
-    const csv="\\uFEFF"+[headers,...rows].map(row=>row.map(csvCell).join(",")).join("\\r\\n");
+    const csv="\uFEFF"+[headers,...rows].map(row=>row.map(csvCell).join(",")).join("\r\n");
     const url=URL.createObjectURL(new Blob([csv],{type:"text/csv;charset=utf-8;"}));
     const link=document.createElement("a");link.href=url;link.download="bazar-admin-qerar-tarixcesi-"+new Date().toISOString().slice(0,10)+".csv";document.body.appendChild(link);link.click();link.remove();URL.revokeObjectURL(url);
   });
