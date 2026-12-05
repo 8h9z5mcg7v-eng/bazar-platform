@@ -2104,10 +2104,10 @@ async function showPublicProfile(profileId) {
   if(error||!profile){content.querySelector(".empty-card").textContent="Profil tapılmadı və ya göstərmək mümkün deyil.";return;}
   const {data:ownBlock}=session?.user?await supabase.from("user_blocks").select("blocked_id").eq("blocker_id",session.user.id).eq("blocked_id",profileId).maybeSingle():{data:null};
   const isBlockedByMe=!!ownBlock;
-  const [{count:followerCount,error:followerError},{count:followingCount,error:followingError},{data:posts,error:postsError}]=await Promise.all([
+  const [{count:followerCount,error:followerError},{count:followingCount,error:followingError},{data:posts,error:postsError,count:publicPostCount}]=await Promise.all([
     supabase.from("follows").select("follower_id",{count:"exact",head:true}).eq("following_id",profileId),
     supabase.from("follows").select("following_id",{count:"exact",head:true}).eq("follower_id",profileId),
-    supabase.from("posts").select("id,author_id,caption,media_url,created_at").eq("author_id",profileId).order("created_at",{ascending:false}).limit(60)
+    supabase.from("posts").select("id,author_id,caption,media_url,created_at",{count:"exact"}).eq("author_id",profileId).order("created_at",{ascending:false}).limit(60)
   ]);
   if(followerError||followingError||postsError)notify("Profil məlumatlarının bir hissəsini yükləmək olmadı.");
   let isFollowing=false;
@@ -2134,7 +2134,7 @@ async function showPublicProfile(profileId) {
       <div class="own-profile-main">
         <div class="profile-avatar own-profile-avatar">${profile.avatar_url?`<img src="${escapeAttr(profile.avatar_url)}" alt="Profil şəkli">`:escapeHtml(name.trim().charAt(0).toUpperCase()||"B")}</div>
         <div class="profile-summary"><h2>${escapeHtml(name)}</h2><div class="profile-stats own-profile-stats">
-          <span><strong>${posts?.length||0}</strong> paylaşım</span>
+          <span><strong>${publicPostCount ?? posts?.length ?? 0}</strong> paylaşım</span>
           <button type="button" class="profile-stat-link" data-public-follow-list="followers"><strong>${followerCount||0}</strong> izləyici</button>
           <button type="button" class="profile-stat-link" data-public-follow-list="following"><strong>${followingCount||0}</strong> izlədikləri</button>
         </div></div>
