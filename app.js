@@ -2646,6 +2646,64 @@ async function showDiscover(focusPersonId = null, append = false) {
     content.querySelector(".discover-page").append(more);
   }
 }
+let bazarMessengerFrame = null;
+let bazarMessengerOverlay = null;
+let bazarMessengerReady = false;
+let bazarPendingConversation = null;
+function ensureMessengerOverlay() {
+  if (bazarMessengerOverlay) return;
+  const style = document.createElement("style");
+  style.id = "bazar-messenger-overlay-style";
+  style.textContent = `
+    #bazarMessengerOverlay{position:fixed;inset:0;z-index:99999;background:rgba(7,10,16,.72);display:flex;align-items:stretch;justify-content:center;opacity:0;visibility:hidden;transition:opacity .18s ease,visibility .18s ease}
+    #bazarMessengerOverlay.open{opacity:1;visibility:visible}
+    #bazarMessengerOverlay .bazar-messenger-frame{width:100%;height:100%;border:0;background:#0b0e14}
+    #bazarMessengerOverlay .bazar-messenger-close{position:absolute;z-index:2;top:calc(env(safe-area-inset-top,0px) + 10px);right:calc(env(safe-area-inset-right,0px) + 10px);width:38px;height:38px;border:1px solid #343944;border-radius:50%;background:rgba(22,26,34,.94);color:#fff;font-size:25px;line-height:1;cursor:pointer;box-shadow:0 3px 14px #0008}
+    body.bazar-messenger-open{overflow:hidden}
+  `;
+  document.head.appendChild(style);
+  bazarMessengerOverlay = document.createElement("div");
+  bazarMessengerOverlay.id = "bazarMessengerOverlay";
+  const close = document.createElement("button");
+  close.className = "bazar-messenger-close";
+  close.type = "button";
+  close.setAttribute("aria-label", "BAZAR-a qayıt");
+  close.textContent = "×";
+  close.addEventListener("click", closeMessengerOverlay);
+  bazarMessengerFrame = document.createElement("iframe");
+  bazarMessengerFrame.className = "bazar-messenger-frame";
+  bazarMessengerFrame.title = "BAZAR mesajlaşma";
+  bazarMessengerFrame.allow = "microphone; camera";
+  bazarMessengerFrame.src = "messages.html?embed=1";
+  bazarMessengerOverlay.append(close, bazarMessengerFrame);
+  document.body.appendChild(bazarMessengerOverlay);
+}
+function openMessengerOverlay(conversationId) {
+  ensureMessengerOverlay();
+  document.body.classList.add("bazar-messenger-open");
+  bazarMessengerOverlay.classList.add("open");
+  if (conversationId) bazarPendingConversation = conversationId;
+  if (bazarMessengerReady && bazarPendingConversation) {
+    bazarMessengerFrame.contentWindow.postMessage({type:"bazar-open-conversation",conversationId:bazarPendingConversation},location.origin);
+    bazarPendingConversation = null;
+  }
+}
+function closeMessengerOverlay() {
+  if (!bazarMessengerOverlay) return;
+  bazarMessengerOverlay.classList.remove("open");
+  document.body.classList.remove("bazar-messenger-open");
+}
+window.addEventListener("message", event => {
+  if (event.origin !== location.origin || !event.data) return;
+  if (event.data.type === "bazar-messenger-ready") {
+    bazarMessengerReady = true;
+    if (bazarPendingConversation && bazarMessengerFrame?.contentWindow) {
+      bazarMessengerFrame.contentWindow.postMessage({type:"bazar-open-conversation",conversationId:bazarPendingConversation},location.origin);
+      bazarPendingConversation = null;
+    }
+  }
+  if (event.data.type === "bazar-messenger-close") closeMessengerOverlay();
+});
 async function openDirectMessage(otherUserId) {
   const supabase = await supabasePromise;
   const { data: { session } } = await supabase.auth.getSession();
@@ -2669,16 +2727,16 @@ async function openDirectMessage(otherUserId) {
       conversation = retry.data;
     }
   }
-  window.location.href = "messages.html?conversation=" + encodeURIComponent(conversation.id);
+  openMessengerOverlay(conversation.id);
 }
 async function showMessages() {
   const supabase = await supabasePromise;
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) { openAuth("login"); return; }
-  window.location.href = "messages.html";
+  openMessengerOverlay();
 }
 async function showConversation(conversationId) {
-  window.location.href = "messages.html?conversation=" + encodeURIComponent(conversationId);
+  openMessengerOverlay(conversationId);
 }
 
 
