@@ -2102,13 +2102,12 @@ function openDiscoverPostViewer(items, startIndex = 0) {
   let touchX=0,touchY=0;
   const close=()=>{viewer.remove();document.removeEventListener("keydown",onKey);};
   const move=direction=>{if(posts.length<2)return;current=(current+direction+posts.length)%posts.length;render();};
-  const onKey=event=>{if(event.key==="Escape")close();if(event.key==="ArrowUp")move(-1);if(event.key==="ArrowDown")move(1);};
+  const onKey=event=>{if(event.key==="Escape")close();if(event.key==="ArrowUp")move(1);if(event.key==="ArrowDown")move(-1);};
   document.addEventListener("keydown",onKey);
   back.addEventListener("click",close);
   viewer.addEventListener("click",event=>{if(event.target===viewer)close();});
-  const mediaWrap=viewer.querySelector(".discover-viewer-media-wrap");
-  mediaWrap.addEventListener("touchstart",event=>{const t=event.changedTouches?.[0];if(t){touchX=t.clientX;touchY=t.clientY;}},{passive:true});
-  mediaWrap.addEventListener("touchend",event=>{const t=event.changedTouches?.[0];if(!t)return;const dx=t.clientX-touchX,dy=t.clientY-touchY;if(Math.abs(dy)>55&&Math.abs(dy)>Math.abs(dx)*1.15)move(dy<0?1:-1);},{passive:true});
+  viewer.addEventListener("touchstart",event=>{const t=event.changedTouches?.[0];if(!t)return;const target=event.target;if(target.closest("input,textarea,button,select,[contenteditable='true']")){touchX=0;touchY=0;return;}touchX=t.clientX;touchY=t.clientY;},{passive:true});
+  viewer.addEventListener("touchend",event=>{const t=event.changedTouches?.[0];if(!t||(!touchX&&!touchY))return;const dx=t.clientX-touchX,dy=t.clientY-touchY;touchX=0;touchY=0;if(Math.abs(dy)>55&&Math.abs(dy)>Math.abs(dx)*1.15)move(dy<0?1:-1);},{passive:true});
   async function refreshEngagement(post) {
     const supabase=await supabasePromise;
     const [{count:likeCount},{count:commentCount},{data:{session}}]=await Promise.all([
