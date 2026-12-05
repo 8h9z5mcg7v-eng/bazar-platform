@@ -191,3 +191,14 @@
 .seller-product-edit-form input,.seller-product-edit-form select,.seller-product-edit-form textarea{width:100%;min-width:0;padding:10px;border:1px solid var(--border,#ddd);border-radius:9px;background:var(--background,#fff);color:inherit;font:inherit}
 .seller-product-edit-form button{width:100%}
 @media(min-width:640px){.seller-product-edit-form{grid-template-columns:1fr 1fr}.seller-product-edit-form label:nth-child(4){grid-column:1/-1}.seller-product-edit-form button{width:auto;justify-self:start}}
+
+
+.checkout-fields{display:grid;grid-template-columns:1fr 1fr;gap:12px;margin:18px 0}
+.checkout-fields h3{grid-column:1/-1;margin:0;font-size:16px}
+.checkout-fields label{display:grid;gap:6px;color:var(--muted,#667085);font-size:13px;font-weight:600}
+.checkout-fields label:nth-of-type(4),.checkout-fields label:nth-of-type(5){grid-column:1/-1}
+.checkout-fields label span{font-weight:400}
+.checkout-fields input,.checkout-fields textarea{width:100%;min-width:0;box-sizing:border-box;border:1px solid var(--border,#dfe3e8);border-radius:10px;padding:11px 12px;background:var(--background,#fff);color:inherit;font:inherit;font-size:14px}
+.checkout-fields textarea{min-height:76px;resize:vertical}
+.order-delivery-info{margin:12px 0 0;padding:10px 12px;border-radius:10px;background:var(--surface,#f7f8fa);color:var(--muted,#667085);font-size:12px;line-height:1.65;overflow-wrap:anywhere}
+@media(max-width:600px){.checkout-fields{grid-template-columns:1fr;gap:10px}.checkout-fields h3,.checkout-fields label:nth-of-type(4),.checkout-fields label:nth-of-type(5){grid-column:1}}
