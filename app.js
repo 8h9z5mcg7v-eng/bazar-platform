@@ -675,6 +675,13 @@ async function showSellerCabinet() {
       const productSales = new Map();
       completedRows.forEach(order => productSales.set(order.product_id, (productSales.get(order.product_id) || 0) + Number(order.quantity || 0)));
       const topProducts = [...productSales.entries()].sort((a,b) => b[1]-a[1]).slice(0,3).map(([productId, units]) => { const product = (shopProductIds || []).find(item => item.id === productId); return product ? '<li><span>' + escapeHtml(product.name) + '</span><strong>' + units + ' ədəd</strong></li>' : ""; }).filter(Boolean).join("");
+      const productReport = (shopProductIds || []).map(product => {
+        const rows = filteredRows.filter(order => order.product_id === product.id);
+        const completed = rows.filter(order => order.status === "completed");
+        const units = completed.reduce((sum, order) => sum + Number(order.quantity || 0), 0);
+        const revenue = completed.reduce((sum, order) => sum + Number(order.total || 0), 0);
+        return '<tr><td>' + escapeHtml(product.name) + '</td><td>' + rows.length + '</td><td>' + units + '</td><td>' + revenue.toFixed(2) + ' AZN</td></tr>';
+      }).join("");
       const buckets = new Map();
       completedRows.forEach(order => {
         const date = new Date(order.created_at);
@@ -696,7 +703,8 @@ async function showSellerCabinet() {
         '<div class="seller-stat seller-stat-highlight"><span>Təsdiqlənmiş satış</span><strong>' + completedRevenue.toFixed(2) + ' AZN</strong></div>' +
         '<div class="seller-stat"><span>Satılan məhsul</span><strong>' + completedUnits + ' ədəd</strong></div></div>' +
         '<h4>Satış qrafiki</h4><div class="seller-chart">' + (bars || '<p class="muted">Bu dövr üçün tamamlanmış satış yoxdur.</p>') + '</div>' +
-        '<h4>Ən çox satılan məhsullar</h4>' + (topProducts ? '<ol class="seller-top-products">' + topProducts + '</ol>' : '<p class="muted">Bu dövr üçün tamamlanmış satış yoxdur.</p>');
+        '<h4>Ən çox satılan məhsullar</h4>' + (topProducts ? '<ol class="seller-top-products">' + topProducts + '</ol>' : '<p class="muted">Bu dövr üçün tamamlanmış satış yoxdur.</p>') +
+        '<h4>Məhsul üzrə hesabat</h4><div class="seller-product-report-wrap"><table class="seller-product-report"><thead><tr><th>Məhsul</th><th>Sifariş</th><th>Satılan</th><th>Satış məbləği</th></tr></thead><tbody>' + (productReport || '<tr><td colspan="4">Hələ məhsul yoxdur.</td></tr>') + '</tbody></table></div>';
     };
     sellerStatsHtml = '<section class="seller-card"><div class="seller-stats-heading"><h3>Satış statistikası</h3><select id="sellerStatsRange" aria-label="Statistika dövrü"><option value="7">Son 7 gün</option><option value="30" selected>Son 30 gün</option><option value="90">Son 90 gün</option><option value="all">Bütün dövr</option></select></div><div id="sellerStatsContent">' + renderSellerStats("30") + '</div><p class="muted seller-stats-note">Məlumat son 500 sifariş üzrə hesablanır. Satış məbləği yalnız tamamlanmış sifarişlərdir; komissiya və çatdırılma xərcləri çıxılmayıb.</p></section>';
   }
@@ -706,6 +714,23 @@ async function showSellerCabinet() {
     if (productError) { notify("Məhsulları yükləmək olmadı: " + productError.message); return; }
     productRows = data || [];
   }
+  let stockHistoryRows = [];
+  if (shop.status === "approved") {
+    const { data: movements, error: movementError } = await supabase.from("product_stock_movements")
+      .select("product_id,previous_stock,new_stock,quantity_change,change_type,created_at")
+      .eq("shop_id", shop.id).order("created_at", { ascending: false }).limit(100);
+    if (movementError) notify("Stok tarixçəsi yüklənmədi: " + movementError.message);
+    else stockHistoryRows = movements || [];
+  }
+  const productNameById = new Map(productRows.map(product => [product.id, product.name]));
+  const stockHistoryHtml = stockHistoryRows.length ? '<section class="seller-card"><h3>Son stok dəyişiklikləri</h3><div class="seller-stock-history">' + stockHistoryRows.map(item => {
+    const labels = {initial:"İlkin stok",manual:"Əl ilə yeniləndi",sale:"Sifariş üzrə azaldı",cancellation:"Ləğv edilən sifariş geri qaytarıldı"};
+    const previous = item.previous_stock === null ? "—" : Number(item.previous_stock);
+    const next = item.new_stock === null ? "—" : Number(item.new_stock);
+    const delta = Number(item.quantity_change || 0);
+    const signed = delta > 0 ? "+" + delta : String(delta);
+    return '<div class="seller-stock-history-row"><div><strong>' + escapeHtml(productNameById.get(item.product_id) || "Məhsul") + '</strong><small>' + escapeHtml(labels[item.change_type] || "Stok dəyişikliyi") + ' · ' + new Date(item.created_at).toLocaleString("az-AZ") + '</small></div><span>' + previous + ' → ' + next + '</span><b>' + signed + '</b></div>';
+  }).join("") + '</div><p class="muted seller-stats-note">Son 100 stok əməliyyatı göstərilir.</p></section>' : '<section class="seller-card"><h3>Stok tarixçəsi</h3><p class="muted">Hələ stok dəyişikliyi qeydə alınmayıb.</p></section>';
   content.innerHTML = `
     <div class="seller-page"><div class="section-heading"><div><h2>Satıcı kabineti</h2><p class="muted">Mağazanı və məhsullarını idarə et</p></div><button class="text-btn" id="sellerBack">← Ana səhifə</button></div>
     <section class="seller-card">
@@ -738,7 +763,7 @@ async function showSellerCabinet() {
       <section class="seller-card"><h3>Məhsullarım</h3>${productRows.length ? productRows.map(p => {
         const urls = [...new Set([...(Array.isArray(p.image_urls) ? p.image_urls : []), p.image_url].filter(url => typeof url === "string" && (url.startsWith("https://") || url.startsWith("http://"))))].slice(0,5);
         return `<div class="seller-product seller-product-manage"><div class="seller-product-main">${urls.length ? '<div class="seller-product-thumbs">' + urls.map(url => '<img src="' + escapeAttr(url) + '" alt="Məhsul şəkli">').join("") + '</div>' : '<div class="seller-product-no-image">Şəkil yoxdur</div>'}<div><strong>${escapeHtml(p.name)}</strong><small>${Number(p.price).toFixed(2)} AZN · Stok: ${p.stock === null ? "qeyd edilməyib" : Number(p.stock) + " ədəd"} · ${urls.length} şəkil</small>${p.stock === null ? '<span class="stock-alert">Stok qeyd edilməyib</span>' : p.stock === 0 ? '<span class="stock-alert">Stok bitib</span>' : p.stock <= 5 ? '<span class="stock-alert">Stok azalır</span>' : ''}</div></div><div class="seller-product-tools"><span class="seller-status ${p.status === "approved" ? "approved" : ""}">${p.status === "approved" ? "Aktiv" : p.status === "rejected" ? "Rədd edilib" : "Yoxlanılır"}</span><button type="button" class="outline-btn" data-product-edit-toggle="${escapeAttr(p.id)}">Məlumatları redaktə et</button><input type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple hidden data-product-image-input="${escapeAttr(p.id)}"><button type="button" class="outline-btn" data-product-image-replace="${escapeAttr(p.id)}">Şəkilləri dəyiş</button>${urls.length ? '<button type="button" class="outline-btn danger-btn" data-product-image-clear="' + escapeAttr(p.id) + '">Şəkilləri sil</button>' : ''}</div><form class="seller-stock-form" data-product-stock-form="${escapeAttr(p.id)}"><label>Stok (ədəd)<input name="stock" type="number" min="0" max="1000000" step="1" required value="${p.stock === null ? "" : Number(p.stock)}" placeholder="Miqdarı daxil et"></label><button type="submit" class="outline-btn">Stoku yenilə</button><p class="profile-message" role="status"></p></form><form class="seller-product-edit-form" data-product-edit-form="${escapeAttr(p.id)}" hidden><label>Məhsulun adı<input name="name" maxlength="120" required value="${escapeAttr(p.name)}"></label><label>Qiymət (AZN)<input name="price" type="number" min="0.01" max="100000000" step="0.01" required value="${Number(p.price)}"></label><label>Kateqoriya<select name="category"><option value="">Kateqoriya seç</option>${["Geyim və moda","Elektronika","Telefon və aksesuar","Ev və məişət","Gözəllik və sağlamlıq","Uşaq və oyuncaq","İdman və istirahət","Ərzaq","Avtomobil","Kitab və dəftərxana","Zərgərlik","Digər"].map(category => '<option value="' + escapeAttr(category) + '"' + (p.category === category ? " selected" : "") + '>' + escapeHtml(category) + '</option>').join("")}</select></label><label>Təsvir<textarea name="description" rows="3" maxlength="1000">${escapeHtml(p.description || "")}</textarea></label><button type="submit" class="primary-btn">Dəyişiklikləri yadda saxla</button><button type="button" class="outline-btn" data-product-edit-cancel="${escapeAttr(p.id)}">Ləğv et</button><p class="profile-message" role="status"></p></form></div>`;
-      }).join("") : '<p class="muted">Hələ məhsul əlavə etməmisən.</p>'}</section>` : ""}
+      }).join("") : '<p class="muted">Hələ məhsul əlavə etməmisən.</p>'}</section>${stockHistoryHtml}` : ""}
     </div>`;
   document.getElementById("sellerBack").addEventListener("click", () => location.reload());
   document.getElementById("shopBrandingForm").addEventListener("submit", async event => {
