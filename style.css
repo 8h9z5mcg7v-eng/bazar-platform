@@ -858,3 +858,6 @@
 /* Restore native vertical touch scrolling in the comments overlay; viewer swipe handler is locked while open */
 .discover-post-viewer.comments-open,.discover-post-viewer.comments-open .discover-viewer-scroll{touch-action:pan-y!important}
 .discover-post-viewer.comments-open .discover-comments-sheet,.discover-post-viewer.comments-open .discover-viewer-comments{touch-action:pan-y!important}
+
+/* Keep the page at its standard scale: allow normal panning, disable pinch-zoom gestures */
+html,body{touch-action:pan-x pan-y!important;-ms-touch-action:pan-x pan-y}
