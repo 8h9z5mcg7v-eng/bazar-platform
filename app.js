@@ -326,11 +326,13 @@ async function refreshNotificationCount(sessionOverride) {
  const {count,error}=await supabase.from("notifications").select("id",{count:"exact",head:true}).eq("recipient_id",session.user.id).is("read_at",null);
  if(error)return; badges.forEach(b=>{b.textContent=count>99?"99+":String(count||0);b.hidden=!count;});
 }
-let notificationHistoryLimit = 60;
-async function showNotifications(){
+let notificationHistoryOffset = 0;
+let notificationHistoryRows = [];
+async function showNotifications(append=false){
  const supabase=await supabasePromise;const {data:{session}}=await supabase.auth.getSession();
  if(!session){openAuth("login");return;}
  const content=document.querySelector(".content");
+ if(!append){notificationHistoryOffset=0;notificationHistoryRows=[];}
  content.innerHTML='<div class="notifications-page"><div class="section-heading"><div><h2>Bildirişlər</h2><p class="muted">Mesajlar, sifarişlər və sosial yeniliklər</p></div><button class="text-btn" id="notificationsBack">← Ana səhifə</button></div><div class="notifications-toolbar"><span>Son yeniliklər</span><button class="text-btn" id="markAllNotifications">Hamısını oxunmuş et</button></div><div id="notificationsList"><div class="empty-card"><p>Bildirişlər yüklənir...</p></div></div></div>';
  document.getElementById("notificationsBack").addEventListener("click",()=>location.reload());
  document.getElementById("markAllNotifications").addEventListener("click",async e=>{
@@ -338,7 +340,9 @@ async function showNotifications(){
   const {error}=await supabase.from("notifications").update({read_at:new Date().toISOString()}).eq("recipient_id",session.user.id).is("read_at",null);
   b.disabled=false;if(error)notify("Bildirişlər yenilənmədi: "+error.message);else{await refreshNotificationCount(session);await showNotifications();}
  });
- const {data:rows,error}=await supabase.from("notifications").select("id,actor_id,type,post_id,comment_id,shop_id,order_id,order_status,conversation_id,created_at,read_at").eq("recipient_id",session.user.id).order("created_at",{ascending:false}).limit(notificationHistoryLimit);
+ const {data:pageRows,error}=await supabase.from("notifications").select("id,actor_id,type,post_id,comment_id,shop_id,order_id,order_status,conversation_id,created_at,read_at").eq("recipient_id",session.user.id).order("created_at",{ascending:false}).range(notificationHistoryOffset,notificationHistoryOffset+59);
+ if(!error){notificationHistoryOffset+=(pageRows||[]).length;notificationHistoryRows=notificationHistoryRows.concat(pageRows||[]);}
+ const rows=notificationHistoryRows;
  const list=document.getElementById("notificationsList");
  if(error){list.innerHTML='<div class="empty-card"><p>Bildirişlər yüklənmədi: '+escapeHtml(error.message)+'</p></div>';return;}
  if(!rows?.length){list.innerHTML='<div class="empty-card"><div class="empty-icon">♧</div><h3>Hələ bildiriş yoxdur</h3><p>Yeni mesaj, sifariş, bəyənmə, şərh və izləyici bildirişləri burada görünəcək.</p></div>';return;}
@@ -398,7 +402,7 @@ async function showNotifications(){
   if(error){button.disabled=false;notify("Bildiriş oxunmadı: "+error.message);}else{await refreshNotificationCount(session);await showNotifications();}
  }));
  await refreshNotificationCount(session);
- if (rows.length >= notificationHistoryLimit) {
+ if ((pageRows||[]).length === 60) {
   const more = document.createElement("button");
   more.type = "button";
   more.className = "text-btn notification-load-more";
@@ -406,8 +410,7 @@ async function showNotifications(){
   more.addEventListener("click", async () => {
    more.disabled = true;
    more.textContent = "Yüklənir...";
-   notificationHistoryLimit += 60;
-   await showNotifications();
+   await showNotifications(true);
   });
   list.append(more);
  }
