@@ -2255,9 +2255,10 @@ function openDiscoverPostViewer(items, startIndex = 0) {
   let activePost=null;
   let renderVersion=0;
   let touchStart=null;
+  let commentsOpen=false;
   const close=()=>{viewer.remove();document.removeEventListener("keydown",onKey);};
   const move=direction=>{
-    if(posts.length<2)return;
+    if(commentsOpen||posts.length<2)return;
     const next=(current+direction+posts.length)%posts.length;
     const post=viewer.querySelector(".discover-viewer-post");
     post.classList.remove("swipe-in-up","swipe-in-down");
@@ -2270,11 +2271,12 @@ function openDiscoverPostViewer(items, startIndex = 0) {
   viewer.addEventListener("click",event=>{if(event.target===viewer)close();});
   viewer.addEventListener("touchstart",event=>{
     const t=event.changedTouches?.[0];if(!t)return;
+    if(commentsOpen){touchStart=null;return;}
     if(event.target.closest(".discover-comments-sheet,.discover-comments-backdrop,button,input,textarea,select,[contenteditable='true']")){touchStart=null;return;}
     touchStart={x:t.clientX,y:t.clientY};
   },{passive:true});
   viewer.addEventListener("touchend",event=>{
-    const t=event.changedTouches?.[0];if(!t||!touchStart)return;
+    const t=event.changedTouches?.[0];if(commentsOpen||!t||!touchStart){touchStart=null;return;}
     const dx=t.clientX-touchStart.x,dy=t.clientY-touchStart.y;touchStart=null;
     if(Math.abs(dy)>40&&Math.abs(dy)>Math.abs(dx)*1.05)move(dy<0?1:-1);
   },{passive:true});
@@ -2359,8 +2361,8 @@ function openDiscoverPostViewer(items, startIndex = 0) {
     commentsSheet.addEventListener(type,event=>event.stopPropagation(),{passive:true});
   });
   const commentsBackdrop=viewer.querySelector(".discover-comments-backdrop");
-  const closeComments=()=>{commentsSheet.hidden=true;commentsBackdrop.hidden=true;};
-  const openComments=async()=>{commentsSheet.hidden=false;commentsBackdrop.hidden=false;comments.id="comments-"+activePost.postId;await loadPostComments(activePost.postId);commentForm.elements.comment.focus();};
+  const closeComments=()=>{commentsOpen=false;touchStart=null;commentsSheet.hidden=true;commentsBackdrop.hidden=true;};
+  const openComments=async()=>{commentsOpen=true;touchStart=null;commentsSheet.hidden=false;commentsBackdrop.hidden=false;comments.id="comments-"+activePost.postId;await loadPostComments(activePost.postId);commentForm.elements.comment.focus();};
   viewer.querySelector(".discover-comments-close").addEventListener("click",closeComments);
   commentsBackdrop.addEventListener("click",closeComments);
   viewer.querySelector(".discover-viewer-comment").addEventListener("click",openComments);
