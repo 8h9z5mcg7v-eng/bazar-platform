@@ -314,3 +314,15 @@
 .seller-trust-panel>strong{display:block;font-size:1rem}
 .seller-trust-panel p{margin:6px 0;font-size:.88rem}
 .seller-trust-panel small{display:block;line-height:1.45}
+
+
+.seller-trust-dashboard{border:1px solid var(--border,#e5e7eb)}
+.seller-trust-dashboard .seller-stats-heading{align-items:center}
+.seller-trust-score{display:inline-flex;align-items:baseline;gap:3px;font-size:1.65rem;font-weight:800;white-space:nowrap}
+.seller-trust-score small{font-size:.78rem;font-weight:600;color:var(--text-secondary,#64748b)}
+.seller-trust-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin-top:14px}
+.seller-trust-metrics>div{min-width:0;padding:12px;border-radius:12px;background:var(--surface-muted,#f5f6f8)}
+.seller-trust-metrics span{display:block;font-size:.76rem;line-height:1.35;color:var(--text-secondary,#64748b)}
+.seller-trust-metrics strong{display:block;margin-top:5px;font-size:1.08rem;overflow-wrap:anywhere}
+.seller-trust-explain{font-size:.82rem;line-height:1.5;margin:12px 0 0}
+@media(max-width:480px){.seller-trust-metrics{grid-template-columns:repeat(2,minmax(0,1fr))}.seller-trust-score{font-size:1.4rem}}
