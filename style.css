@@ -306,3 +306,11 @@
 .risk-unchecked{background:#edf0f4;color:#566273}
 
 .phone-verification-card{border:1px solid var(--border,#dfe3e8);border-radius:14px;padding:14px;margin:14px 0;display:grid;gap:10px}.phone-verification-card h3{margin:0}.phone-verification-card label{display:grid;gap:6px}.phone-verification-card input{width:100%;min-width:0}.seller-verified-badge{display:inline-flex;align-items:center;gap:4px;width:max-content;margin:5px 0;padding:4px 9px;border-radius:999px;background:#e8f5ed;color:#216b3b;font-size:12px;font-weight:700}.seller-unverified-badge{display:inline-flex;width:max-content;margin:5px 0;padding:4px 9px;border-radius:999px;background:#edf0f4;color:#566273;font-size:12px}
+
+
+.seller-trust-line{margin:5px 0 8px;font-size:.88rem;color:var(--text-secondary,#64748b)}
+.seller-trust-line strong{color:var(--text,#172033)}
+.seller-trust-panel{margin:12px 0;padding:12px 14px;border:1px solid var(--border,#e5e7eb);border-radius:14px;background:var(--surface,#fff)}
+.seller-trust-panel>strong{display:block;font-size:1rem}
+.seller-trust-panel p{margin:6px 0;font-size:.88rem}
+.seller-trust-panel small{display:block;line-height:1.45}
