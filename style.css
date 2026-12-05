@@ -702,3 +702,5 @@
   .discover-post-tile{aspect-ratio:1/1}
   .discover-post-overlay{opacity:1;padding:5px}
 }
+
+.discover-bookmark svg{display:block;width:29px;height:32px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
