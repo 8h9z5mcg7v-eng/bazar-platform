@@ -2148,7 +2148,7 @@ async function showPublicProfile(profileId) {
     <button type="button" class="profile-load-more" id="publicProfileLoadMore" ${publicPostCount>(posts||[]).length?"":"hidden"}>Daha çox yüklə</button>
     ${(posts||[]).some(post=>!post.media_url&&post.caption)?'<section class="public-text-posts"><h3>Mətn paylaşımları</h3>'+postCards.join('')+'</section>':""}
   </div>`; 
-  content.querySelectorAll("[data-public-post-index]").forEach(tile=>{tile.dataset.bound="1";tile.addEventListener("click",()=>openDiscoverPostViewer(publicMediaItems,Number(tile.dataset.publicPostIndex)));});
+  content.querySelectorAll("[data-public-post-index]").forEach(tile=>{tile.dataset.bound="1";tile.addEventListener("click",()=>{const index=Number(tile.dataset.publicPostIndex);if(document.querySelector('[data-public-tab="videos"].active')){const reels=publicMediaItems.filter(item=>item.mediaType==="video");const reelIndex=reels.findIndex(item=>item.postId===publicMediaItems[index]?.postId);openDiscoverPostViewer(reels,reelIndex<0?0:reelIndex);}else openDiscoverPostViewer(publicMediaItems,index);});});
   let publicProfileOffset=(posts||[]).length;
   const publicLoadButton=document.getElementById("publicProfileLoadMore");
   if(publicLoadButton)publicLoadButton.addEventListener("click",async()=>{
@@ -2161,7 +2161,7 @@ async function showPublicProfile(profileId) {
       if(nextItems.length)grid.querySelector(".empty-card")?.remove();
       const firstIndex=publicMediaItems.length;publicMediaItems.push(...nextItems);
       grid.insertAdjacentHTML("beforeend",nextItems.map((item,index)=>'<button type="button" class="own-profile-tile" data-public-post-index="'+(firstIndex+index)+'">'+(item.mediaType==="video"?'<video src="'+escapeAttr(item.src)+'" muted playsinline preload="none"></video><span class="own-video-mark">▷</span>':'<img src="'+escapeAttr(item.src)+'" alt="'+escapeAttr(item.alt)+'" loading="lazy" decoding="async">')+'</button>').join(""));
-      grid.querySelectorAll('[data-public-post-index]').forEach(tile=>{if(!tile.dataset.bound){tile.dataset.bound="1";tile.addEventListener("click",()=>openDiscoverPostViewer(publicMediaItems,Number(tile.dataset.publicPostIndex)));}});
+      grid.querySelectorAll('[data-public-post-index]').forEach(tile=>{if(!tile.dataset.bound){tile.dataset.bound="1";tile.addEventListener("click",()=>{const index=Number(tile.dataset.publicPostIndex);if(document.querySelector('[data-public-tab="videos"].active')){const reels=publicMediaItems.filter(item=>item.mediaType==="video");const reelIndex=reels.findIndex(item=>item.postId===publicMediaItems[index]?.postId);openDiscoverPostViewer(reels,reelIndex<0?0:reelIndex);}else openDiscoverPostViewer(publicMediaItems,index);});}});
       publicProfileOffset+=(nextPosts||[]).length;
       publicLoadButton.hidden=publicProfileOffset>=(publicPostCount||0)||!(nextPosts||[]).length;
       publicLoadButton.disabled=false;publicLoadButton.textContent="Daha çox yüklə";
@@ -2170,8 +2170,8 @@ async function showPublicProfile(profileId) {
   content.querySelectorAll("[data-public-tab]").forEach(tab=>tab.addEventListener("click",()=>{
     content.querySelectorAll("[data-public-tab]").forEach(item=>item.classList.toggle("active",item===tab));
     const grid=document.getElementById("publicProfileGrid");
-    if(tab.dataset.publicTab==="all")grid.querySelectorAll(".own-profile-tile").forEach(tile=>tile.hidden=false);
-    else if(tab.dataset.publicTab==="videos")grid.querySelectorAll(".own-profile-tile").forEach((tile,index)=>tile.hidden=publicMediaItems[index]?.mediaType!=="video");
+    if(tab.dataset.publicTab==="all"){grid.dataset.mode="grid";grid.querySelectorAll(".own-profile-tile").forEach(tile=>tile.hidden=false);}
+    else if(tab.dataset.publicTab==="videos"){grid.querySelectorAll(".own-profile-tile").forEach((tile,index)=>tile.hidden=publicMediaItems[index]?.mediaType!=="video");grid.dataset.mode="reels";}
     else {notify(tab.dataset.publicTab==="saved"?"Bu bölmə hazırda mövcud deyil.":"Etiketlənmiş paylaşımlar hələ aktiv deyil.");tab.classList.remove("active");content.querySelector('[data-public-tab="all"]').classList.add("active");}
   }));
   document.getElementById("publicProfileMore")?.addEventListener("click",()=>document.getElementById("publicReport")?.click());
@@ -3078,7 +3078,7 @@ async function showProfile() {
   document.getElementById("profileMenu").addEventListener("click",()=>document.getElementById("openBlockedUsers")?.click());
   document.getElementById("editProfileToggle").addEventListener("click",()=>{const form=document.getElementById("profileForm");form.hidden=!form.hidden;if(!form.hidden)form.scrollIntoView({behavior:"smooth",block:"start"});});
   document.getElementById("shareOwnProfile").addEventListener("click",async()=>{const url=location.origin+location.pathname+"?profile="+encodeURIComponent(profile.username||user.id);try{if(navigator.share)await navigator.share({title:"BAZAR profili",text:profile.full_name||"BAZAR istifadəçisi",url});else{await navigator.clipboard.writeText(url);notify("Profil linki kopyalandı.");}}catch(error){if(error.name!=="AbortError")notify("Profil linkini paylaşmaq olmadı.");}});
-  content.querySelectorAll("[data-own-post-index]").forEach(tile=>{tile.dataset.bound="1";tile.addEventListener("click",()=>openDiscoverPostViewer(ownMediaItems,Number(tile.dataset.ownPostIndex)));});
+  content.querySelectorAll("[data-own-post-index]").forEach(tile=>{tile.dataset.bound="1";tile.addEventListener("click",()=>{const index=Number(tile.dataset.ownPostIndex);if(document.querySelector('[data-own-tab="videos"].active')){const reels=ownMediaItems.filter(item=>item.mediaType==="video");const reelIndex=reels.findIndex(item=>item.postId===ownMediaItems[index]?.postId);openDiscoverPostViewer(reels,reelIndex<0?0:reelIndex);}else openDiscoverPostViewer(ownMediaItems,index);});});
   let ownProfileOffset=ownPosts.length;
   const ownLoadButton=document.getElementById("ownProfileLoadMore");
   if(ownLoadButton)ownLoadButton.addEventListener("click",async()=>{
@@ -3091,7 +3091,7 @@ async function showProfile() {
       if(nextItems.length)grid.querySelector(".empty-card")?.remove();
       const firstIndex=ownMediaItems.length;ownMediaItems.push(...nextItems);
       grid.insertAdjacentHTML("beforeend",nextItems.map((item,index)=>'<button type="button" class="own-profile-tile" data-own-post-index="'+(firstIndex+index)+'">'+(item.mediaType==="video"?'<video src="'+escapeAttr(item.src)+'" muted playsinline preload="none"></video><span class="own-video-mark">▷</span>':'<img src="'+escapeAttr(item.src)+'" alt="'+escapeAttr(item.alt)+'" loading="lazy" decoding="async">')+'</button>').join(""));
-      grid.querySelectorAll('[data-own-post-index]').forEach(tile=>{if(!tile.dataset.bound){tile.dataset.bound="1";tile.addEventListener("click",()=>openDiscoverPostViewer(ownMediaItems,Number(tile.dataset.ownPostIndex)));}});
+      grid.querySelectorAll('[data-own-post-index]').forEach(tile=>{if(!tile.dataset.bound){tile.dataset.bound="1";tile.addEventListener("click",()=>{const index=Number(tile.dataset.ownPostIndex);if(document.querySelector('[data-own-tab="videos"].active')){const reels=ownMediaItems.filter(item=>item.mediaType==="video");const reelIndex=reels.findIndex(item=>item.postId===ownMediaItems[index]?.postId);openDiscoverPostViewer(reels,reelIndex<0?0:reelIndex);}else openDiscoverPostViewer(ownMediaItems,index);});}});
       ownProfileOffset+=(nextPosts||[]).length;
       ownLoadButton.hidden=ownProfileOffset>=(myPostsCount||0)||!(nextPosts||[]).length;
       ownLoadButton.disabled=false;ownLoadButton.textContent="Daha çox yüklə";
@@ -3100,8 +3100,8 @@ async function showProfile() {
   content.querySelectorAll("[data-own-tab]").forEach(tab=>tab.addEventListener("click",()=>{
     content.querySelectorAll("[data-own-tab]").forEach(item=>item.classList.toggle("active",item===tab));
     const grid=document.getElementById("ownProfileGrid");
-    if(tab.dataset.ownTab==="all")grid.querySelectorAll(".own-profile-tile").forEach(tile=>tile.hidden=false);
-    else if(tab.dataset.ownTab==="videos")grid.querySelectorAll(".own-profile-tile").forEach((tile,index)=>tile.hidden=ownMediaItems[index]?.mediaType!=="video");
+    if(tab.dataset.ownTab==="all"){grid.dataset.mode="grid";grid.querySelectorAll(".own-profile-tile").forEach(tile=>tile.hidden=false);}
+    else if(tab.dataset.ownTab==="videos"){grid.querySelectorAll(".own-profile-tile").forEach((tile,index)=>tile.hidden=ownMediaItems[index]?.mediaType!=="video");grid.dataset.mode="reels";}
     else {notify(tab.dataset.ownTab==="saved"?"Yadda saxlanılanlar düyməsindən aç.":"Etiketlənmiş paylaşımlar bölməsi hələ aktiv deyil.");tab.classList.remove("active");content.querySelector('[data-own-tab="all"]').classList.add("active");}
   }));
 
