@@ -2355,6 +2355,9 @@ function openDiscoverPostViewer(items, startIndex = 0) {
     if(result.error)notify("Yadda saxlamaq olmadı: "+result.error.message);else await refreshEngagement(activePost);
   });
   const commentsSheet=viewer.querySelector(".discover-comments-sheet");
+  ["touchstart","touchmove","touchend","touchcancel"].forEach(type=>{
+    commentsSheet.addEventListener(type,event=>event.stopPropagation(),{passive:true});
+  });
   const commentsBackdrop=viewer.querySelector(".discover-comments-backdrop");
   const closeComments=()=>{commentsSheet.hidden=true;commentsBackdrop.hidden=true;};
   const openComments=async()=>{commentsSheet.hidden=false;commentsBackdrop.hidden=false;comments.id="comments-"+activePost.postId;await loadPostComments(activePost.postId);commentForm.elements.comment.focus();};
