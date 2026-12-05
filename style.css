@@ -511,3 +511,41 @@
 /* TikTok-style vertical navigation across the whole Discover post viewer */
 .discover-post-viewer,.discover-viewer-scroll{touch-action:none}
 .discover-viewer-comment-form input,.discover-viewer-comments input{touch-action:auto}
+
+
+/* Full-screen Explore feed: each photo fills the phone and moves vertically */
+.discover-post-viewer{position:fixed!important;inset:0!important;width:100vw;height:100vh;height:100dvh;padding:0!important;background:#000!important;display:block!important;overflow:hidden!important;touch-action:none;overscroll-behavior:none}
+.discover-viewer-header{position:absolute!important;z-index:5;top:env(safe-area-inset-top,0);left:0;right:0;width:100%!important;max-width:none!important;height:48px;min-height:48px;border:0;background:linear-gradient(#0008,transparent)!important;color:#fff!important}
+.discover-viewer-header strong,.discover-viewer-count{color:#fff!important}
+.discover-viewer-back{color:#fff!important}
+.discover-viewer-scroll{position:absolute!important;inset:0!important;width:100%!important;max-width:none!important;height:100%!important;max-height:none!important;overflow:hidden!important;flex:none!important;background:#000!important;border-radius:0!important;touch-action:none;overscroll-behavior:none}
+.discover-viewer-post{position:relative!important;width:100%;height:100%;min-height:100vh;min-height:100dvh;padding:0!important;overflow:hidden;background:#000!important}
+.discover-viewer-media-wrap{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;min-height:0!important;background:#000!important;touch-action:none}
+.discover-viewer-media{width:100%!important;height:100%!important;max-height:none!important;aspect-ratio:auto!important;object-fit:cover!important;background:#000!important;touch-action:none}
+.discover-viewer-overlay{position:absolute;z-index:3;left:0;right:0;bottom:0;padding:70px 14px max(22px,env(safe-area-inset-bottom));color:#fff;background:linear-gradient(transparent,rgba(0,0,0,.76));display:flex;flex-direction:column;align-items:flex-start;gap:8px;pointer-events:none}
+.discover-viewer-overlay button,.discover-viewer-overlay input{pointer-events:auto}
+.discover-viewer-author{height:auto;padding:0;gap:9px}
+.discover-viewer-avatar{border:1px solid #fff;background:#555}
+.discover-viewer-author-meta strong,.discover-viewer-author-meta small{color:#fff}
+.discover-viewer-more{color:#fff}
+.discover-viewer-caption{padding:0;color:#fff;font-size:14px;max-width:82%;text-shadow:0 1px 2px #000}
+.discover-viewer-likes{padding:0;color:#fff}
+.discover-viewer-actions{position:absolute;right:10px;bottom:105px;display:flex;flex-direction:column;gap:17px;padding:0}
+.discover-viewer-actions>div{display:flex;flex-direction:column;gap:17px}
+.discover-viewer-actions button{color:#fff!important;font-size:30px;text-shadow:0 1px 3px #000}
+.discover-viewer-actions button.liked{color:#ff4964!important}
+.discover-viewer-comments-link{margin:0;padding:0;color:#fff;font-size:12px}
+.discover-viewer-comments{max-height:22vh;overflow:auto;color:#fff}
+.discover-viewer-comment-form{width:calc(100% - 54px);padding:4px 0;border-top:1px solid #ffffff66}
+.discover-viewer-comment-form input{color:#fff}
+.discover-viewer-comment-form input::placeholder{color:#eee}
+.discover-viewer-comment-form button{color:#fff}
+.discover-viewer-date{padding:0;color:#ddd}
+.discover-viewer-post.swipe-out-up{animation:discoverSwipeOutUp .11s ease-in forwards}
+.discover-viewer-post.swipe-out-down{animation:discoverSwipeOutDown .11s ease-in forwards}
+.discover-viewer-post.swipe-in-up{animation:discoverSwipeInUp .26s ease-out}
+.discover-viewer-post.swipe-in-down{animation:discoverSwipeInDown .26s ease-out}
+@keyframes discoverSwipeOutUp{to{transform:translateY(-100%);opacity:.7}}
+@keyframes discoverSwipeOutDown{to{transform:translateY(100%);opacity:.7}}
+@keyframes discoverSwipeInUp{from{transform:translateY(100%)}to{transform:translateY(0)}}
+@keyframes discoverSwipeInDown{from{transform:translateY(-100%)}to{transform:translateY(0)}}
