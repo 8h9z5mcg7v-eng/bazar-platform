@@ -589,30 +589,45 @@ async function renderSocialFeed(mode = socialFeedMode) {
   feed.innerHTML = '<div class="feed-loading" role="status">Paylaşımlar yüklənir...</div>';
   const supabase = await supabasePromise;
   const sessionResult = await supabase.auth.getSession();
+  if (sessionResult.error) throw sessionResult.error;
   const currentUser = sessionResult.data?.session?.user || null;
   let followedUserIds = new Set();
   let followedShopIds = new Set();
   let followedShopOwnerIds = new Set();
-  if (currentUser) {
-    const [{ data: userFollows, error: userFollowError }, { data: shopFollows, error: shopFollowError }] = await Promise.all([
-      supabase.from("follows").select("following_id").eq("follower_id", currentUser.id),
-      supabase.from("shop_follows").select("shop_id").eq("user_id", currentUser.id)
-    ]);
+
+  // Fetch the first feed page at the same time as follow lists so mobile users
+  // do not wait for the follow lookups before the main posts request starts.
+  const postsPromise = supabase.from("posts")
+    .select("id,author_id,caption,media_url,created_at,moderation_status")
+    .order("created_at", { ascending: false }).limit(20);
+  const followsPromise = currentUser ? Promise.all([
+    supabase.from("follows").select("following_id").eq("follower_id", currentUser.id),
+    supabase.from("shop_follows").select("shop_id").eq("user_id", currentUser.id)
+  ]) : Promise.resolve(null);
+  const [postsResult, followResults] = await Promise.all([postsPromise, followsPromise]);
+  const { data: posts, error } = postsResult;
+  if (error) {
+    feed.innerHTML = '<div class="empty-card"><p>Lent yüklənmədi. Bir az sonra yenilə.</p><button type="button" class="outline-btn" id="feedLoadRetry">Yenidən yoxla</button></div>';
+    feed.querySelector("#feedLoadRetry")?.addEventListener("click", () => renderSocialFeed(mode).catch(retryError => notify("Lent yüklənmədi: " + retryError.message)));
+    return;
+  }
+  if (followResults) {
+    const [{ data: userFollows, error: userFollowError }, { data: shopFollows, error: shopFollowError }] = followResults;
     if (userFollowError || shopFollowError) {
-      feed.innerHTML = '<div class="empty-card"><p>İzləmə məlumatları yüklənmədi. Bir az sonra yenilə.</p></div>';
+      console.warn("Feed follow lookup failed:", userFollowError || shopFollowError);
+      feed.innerHTML = '<div class="empty-card"><p>İzləmə məlumatları yüklənmədi. Bir az sonra yenilə.</p><button type="button" class="outline-btn" id="feedLoadRetry">Yenidən yoxla</button></div>';
+      feed.querySelector("#feedLoadRetry")?.addEventListener("click", () => renderSocialFeed(mode).catch(retryError => notify("Lent yüklənmədi: " + retryError.message)));
       return;
     }
     followedUserIds = new Set((userFollows || []).map(row => row.following_id));
     followedShopIds = new Set((shopFollows || []).map(row => row.shop_id));
     if (followedShopIds.size) {
-      const { data: followedShops } = await supabase.from("shops").select("id,owner_id").in("id", [...followedShopIds]);
+      const { data: followedShops, error: followedShopsError } = await supabase.from("shops").select("id,owner_id").in("id", [...followedShopIds]);
+      if (followedShopsError) console.warn("Followed shop owners lookup failed:", followedShopsError);
       followedShopOwnerIds = new Set((followedShops || []).map(shop => shop.owner_id).filter(Boolean));
     }
   }
   const followedAuthorIds = new Set([...followedUserIds, ...followedShopOwnerIds]);
-  const { data: posts, error } = await supabase.from("posts")
-    .select("id,author_id,caption,media_url,created_at,moderation_status").order("created_at", { ascending: false }).limit(20);
-  if (error) { feed.innerHTML = '<div class="empty-card"><p>Lent yüklənmədi. Bir az sonra yenilə.</p></div>'; return; }
   let displayPosts = posts || [];
   if (mode === "following") displayPosts = displayPosts.filter(post => followedAuthorIds.has(post.author_id));
   else displayPosts = [...displayPosts].sort((a,b) => {
@@ -656,7 +671,7 @@ async function renderSocialFeed(mode = socialFeedMode) {
     const profile = profileMap[post.author_id] || {};
     const name = profile.full_name || "BAZAR istifadəçisi";
     const avatar = name.trim().charAt(0).toUpperCase() || "B";
-    const media = post.media_url ? ( /\.(mp4|webm)(\?|$)/i.test(post.media_url) ? `<video class="post-media" src="${escapeAttr(post.media_url)}" controls playsinline></video>` : `<img class="post-media" src="${escapeAttr(post.media_url)}" alt="Paylaşım şəkli" loading="lazy">` ) : "";
+    const media = post.media_url ? ( /\.(mp4|webm)(\?|$)/i.test(post.media_url) ? `<video class="post-media" src="${escapeAttr(post.media_url)}" controls playsinline preload="metadata"></video>` : `<img class="post-media" src="${escapeAttr(post.media_url)}" alt="Paylaşım şəkli" loading="${displayPosts.indexOf(post) === 0 ? "eager" : "lazy"}" decoding="async" ${displayPosts.indexOf(post) === 0 ? 'fetchpriority="high"' : ""}>` ) : "";
     return `<article class="post-card live-post" data-post-id="${post.id}">
       <div class="post-head"><button type="button" class="avatar profile-link-avatar" data-public-profile="${escapeAttr(post.author_id)}" aria-label="Profilə bax">${escapeHtml(avatar)}</button><button type="button" class="post-author-link" data-public-profile="${escapeAttr(post.author_id)}"><strong>${escapeHtml(name)}</strong><small>${profile.username ? "@"+escapeHtml(profile.username)+" · " : ""}${new Date(post.created_at).toLocaleString("az-AZ")}</small></button>${followedAuthorIds.has(post.author_id) ? '<span class="followed-post-tag">İzlədiyin</span>' : ''}${post.moderation_status==="review"&&currentUser?.id===post.author_id?'<span class="moderation-review-tag">Yoxlama gedir</span>':''}</div>
       ${media}
