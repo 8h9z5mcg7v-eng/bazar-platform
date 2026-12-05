@@ -2442,7 +2442,11 @@ async function showDiscover(focusPersonId = null, append = false) {
       });
       content.querySelectorAll(".discover-search-empty, .discover-remote-results").forEach(node => node.remove());
       if (term.length >= 2) {
-        const safeTerm = term.replace(/[,%()]/g, " ").replace(/\s+/g, " ").trim();
+        // Wait briefly so fast typing produces one database search instead of one per keystroke.
+        await new Promise(resolve => setTimeout(resolve, 250));
+        if (requestId !== discoverSearchRequest || !content.querySelector("#discoverSearch")) return;
+        const safeTerm = term.replace(/[^\p{L}\p{N}\s_-]/gu, " ").replace(/\s+/g, " ").trim();
+        if (safeTerm.length < 2) return;
         const pattern = "%" + safeTerm + "%";
         const [profileResult, shopResult, postResult] = await Promise.all([
           supabase.from("profiles").select("id,full_name,username,avatar_url,bio")
