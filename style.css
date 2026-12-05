@@ -770,3 +770,8 @@
 .profile-load-more:disabled{opacity:.6;cursor:wait}
 .profile-load-more[hidden]{display:none}
 @media(max-width:520px){.profile-load-more{width:calc(100% - 30px);margin:16px auto 24px}}
+
+/* Reels mode indicator on profile video grid */
+.own-profile-grid[data-mode="reels"] .own-profile-tile{background:#101114}
+.own-profile-grid[data-mode="reels"] .own-video-mark{font-size:23px;top:8px;right:9px;text-shadow:0 2px 6px #000}
+.own-profile-tabs button[data-own-tab="videos"].active,.own-profile-tabs button[data-public-tab="videos"].active{color:var(--text,#263241)}
