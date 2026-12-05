@@ -2058,91 +2058,69 @@ async function showPublicProfile(profileId) {
     if(error)notify("Şərh göndərilmədi: "+error.message);else{input.value="";await loadPostComments(postId);}
   }));
 }
-let discoverUserOffset = 0;
+let discoverPostOffset = 0;
+let discoverPostRows = [];
 async function showDiscover(focusPersonId = null, append = false) {
   const supabase = await supabasePromise;
   const { data: { session } } = await supabase.auth.getSession();
   const content = document.querySelector(".content");
-  const currentId = session?.user?.id || null;
-  if (!append) discoverUserOffset = 0;
-  const pageStart = discoverUserOffset;
-  const { data: people, error } = await supabase.from("profiles")
-    .select("id,full_name,username,bio").order("full_name",{ascending:true})
-    .range(pageStart,pageStart+79);
-  if(error){notify("İstifadəçiləri yükləmək olmadı: "+error.message);return;}
-  discoverUserOffset += (people||[]).length;
-  const users=(people||[]).filter(p=>p.id!==currentId);
-  let following=new Set();
-  if(currentId){
-    const {data: rows, error: followError}=await supabase.from("follows").select("following_id").eq("follower_id",currentId);
-    if(followError){notify("İzləmə məlumatları yüklənmədi: "+followError.message);return;}
-    following=new Set((rows||[]).map(x=>x.following_id));
-  }
-  const followerIds=users.map(p=>p.id);
-  let counts={};
-  if(followerIds.length){
-    const {data: rows}=await supabase.from("follows").select("following_id").in("following_id",followerIds);
-    (rows||[]).forEach(row=>counts[row.following_id]=(counts[row.following_id]||0)+1);
-  }
-  const peopleMarkup=users.map(p=>{
-    const name=p.full_name||"BAZAR istifadəçisi";
-    return `<article class="person-card" data-person-id="${p.id}" data-person-name="${escapeAttr((name+" "+(p.username||"")+" "+(p.bio||"")).toLowerCase())}">
-      <div class="person-avatar">${escapeHtml(name.trim().charAt(0).toUpperCase()||"B")}</div>
-      <strong>${escapeHtml(name)}</strong><small>${p.username?"@"+escapeHtml(p.username):"İstifadəçi"}</small>
-      <p>${escapeHtml(p.bio||"BAZAR icmasının üzvü")}</p>
-      <span class="person-count">${counts[p.id]||0} izləyici</span>
-      <button class="outline-btn" data-open-public-profile="${p.id}">Profilə bax</button>${currentId?`<button class="follow-btn ${following.has(p.id)?"following":""}" data-follow-id="${p.id}">${following.has(p.id)?"İzləyirsən":"İzlə"}</button><button class="message-btn" data-message-id="${p.id}">Mesaj yaz</button>`:'<button class="follow-btn" data-login-follow>Daxil ol və izlə</button>'}
-    </article>`;
+  if (!append) { discoverPostOffset = 0; discoverPostRows = []; }
+  const { data: pageRows, error } = await supabase.from("posts")
+    .select("id,author_id,caption,media_url,created_at,moderation_status")
+    .order("created_at", { ascending: false })
+    .range(discoverPostOffset, discoverPostOffset + 59);
+  if (error) { notify("Kəşf paylaşımları yüklənmədi: " + error.message); return; }
+  discoverPostOffset += (pageRows || []).length;
+  discoverPostRows = discoverPostRows.concat(pageRows || []);
+  const rows = discoverPostRows;
+  const authorIds = [...new Set(rows.map(post => post.author_id).filter(Boolean))];
+  const { data: profiles, error: profileError } = authorIds.length
+    ? await supabase.from("profiles").select("id,full_name,username").in("id", authorIds)
+    : { data: [], error: null };
+  if (profileError) { notify("Profil məlumatları yüklənmədi: " + profileError.message); return; }
+  const profileMap = Object.fromEntries((profiles || []).map(profile => [profile.id, profile]));
+  const cards = rows.map(post => {
+    const profile = profileMap[post.author_id] || {};
+    const author = profile.username ? "@" + profile.username : (profile.full_name || "BAZAR üzvü");
+    const caption = post.caption || "";
+    const media = post.media_url
+      ? (/\.(mp4|webm)(\?|$)/i.test(post.media_url)
+        ? '<video src="' + escapeAttr(post.media_url) + '" muted playsinline preload="metadata"></video>'
+        : '<img src="' + escapeAttr(post.media_url) + '" alt="' + escapeAttr(caption || "Paylaşım") + '" loading="lazy">')
+      : '<div class="discover-text-tile"><span>BAZAR</span><strong>' + escapeHtml(caption || "Yeni paylaşım") + '</strong></div>';
+    return '<button type="button" class="discover-post-tile" data-discover-post="' + escapeAttr(post.id) + '" data-discover-search="' + escapeAttr((author + " " + caption).toLowerCase()) + '" aria-label="Paylaşımı aç">' +
+      media + '<span class="discover-post-overlay"><span>♡ ' + escapeHtml(author) + '</span><span>' + escapeHtml(caption.slice(0,90)) + '</span></span></button>';
   }).join("");
-  if(!append){
-    content.innerHTML=`<div class="discover-page"><div class="section-heading"><div><h2>Kəşf et</h2><p class="muted">BAZAR-da insanları tap və izlə</p></div><button class="text-btn" id="discoverBack">← Ana səhifə</button></div>
-      <label class="discover-search"><span>⌕</span><input id="peopleSearch" type="search" placeholder="Ad və ya istifadəçi adı axtar"></label>
-      <div class="people-grid" id="peopleGrid">${peopleMarkup||'<div class="empty-card"><h3>Hələ istifadəçi yoxdur</h3><p>Yeni üzvlər qoşulduqca burada görünəcəklər.</p></div>'}</div></div>`;
-    document.getElementById("discoverBack").addEventListener("click",()=>location.reload());
-    document.getElementById("peopleSearch").addEventListener("input",event=>{
-      const term=event.target.value.trim().toLowerCase();
-      document.querySelectorAll(".person-card").forEach(card=>card.hidden=!card.dataset.personName.includes(term));
+  if (!append) {
+    content.innerHTML = '<div class="discover-page discover-explore"><div class="section-heading"><div><h2>Kəşf et</h2><p class="muted">İcmanın paylaşımlarını ara və yeni ideyalar tap</p></div><button class="text-btn" id="discoverBack">← Ana səhifə</button></div>' +
+      '<label class="discover-search"><span>⌕</span><input id="discoverSearch" type="search" placeholder="Paylaşım və istifadəçi axtar"></label>' +
+      '<div class="discover-post-grid" id="discoverPostGrid">' + (cards || '<div class="empty-card"><h3>Hələ paylaşım yoxdur</h3><p>Yeni paylaşımlar burada görünəcək.</p></div>') + '</div></div>';
+    document.getElementById("discoverBack").addEventListener("click", () => location.reload());
+    document.getElementById("discoverSearch").addEventListener("input", event => {
+      const term = event.target.value.trim().toLowerCase();
+      content.querySelectorAll(".discover-post-tile").forEach(tile => { tile.hidden = !tile.dataset.discoverSearch.includes(term); });
     });
   } else {
-    content.querySelector("#peopleGrid")?.insertAdjacentHTML("beforeend",peopleMarkup);
     content.querySelector(".discover-load-more")?.remove();
+    content.querySelector("#discoverPostGrid")?.insertAdjacentHTML("beforeend", cards);
   }
-  const grid=content.querySelector("#peopleGrid");
-  const newCards=append?Array.from(grid.querySelectorAll(".person-card")).slice(-users.length):Array.from(grid.querySelectorAll(".person-card"));
-  const term=content.querySelector("#peopleSearch")?.value.trim().toLowerCase()||"";
-  newCards.forEach(card=>card.hidden=!card.dataset.personName.includes(term));
-  newCards.forEach(card=>{
-    card.querySelector("[data-open-public-profile]")?.addEventListener("click",btn=>showPublicProfile(btn.currentTarget.dataset.openPublicProfile).catch(error=>notify(error.message)));
-    card.querySelector("[data-login-follow]")?.addEventListener("click",()=>openAuth("login"));
-    card.querySelector("[data-message-id]")?.addEventListener("click",btn=>openDirectMessage(btn.currentTarget.dataset.messageId).catch(error=>notify(error.message)));
-    card.querySelector("[data-follow-id]")?.addEventListener("click",async btn=>{
-      const button=btn.currentTarget;
-      const targetId=button.dataset.followId;
-      button.disabled=true;
-      const isFollowing=button.classList.contains("following");
-      const result=isFollowing
-        ? await supabase.from("follows").delete().eq("follower_id",currentId).eq("following_id",targetId)
-        : await supabase.from("follows").insert({follower_id:currentId,following_id:targetId});
-      if(result.error) notify("İzləmə əməliyyatı alınmadı: "+result.error.message);
-      else {discoverUserOffset=0;await showDiscover();}
+  content.querySelectorAll(".discover-post-tile:not([data-bound])").forEach(tile => {
+    tile.dataset.bound = "1";
+    tile.addEventListener("click", () => {
+      window.location.href = window.location.pathname + "?paylasim=" + encodeURIComponent(tile.dataset.discoverPost);
     });
   });
-  if(people?.length===80){
-    const more=document.createElement("button");
-    more.type="button";
-    more.className="text-btn discover-load-more";
-    more.textContent="Daha çox istifadəçi göstər";
-    more.addEventListener("click",async()=>{
-      more.disabled=true;
-      more.textContent="Yüklənir...";
-      await showDiscover(focusPersonId,true);
+  if (pageRows?.length === 60) {
+    const more = document.createElement("button");
+    more.type = "button";
+    more.className = "text-btn discover-load-more";
+    more.textContent = "Daha çox paylaşım göstər";
+    more.addEventListener("click", async () => {
+      more.disabled = true;
+      more.textContent = "Yüklənir...";
+      await showDiscover(null, true);
     });
     content.querySelector(".discover-page").append(more);
-  }
-  if(focusPersonId&&!append){
-    const target=content.querySelector('[data-person-id="'+CSS.escape(focusPersonId)+'"]');
-    if(target){target.scrollIntoView({behavior:"smooth",block:"center"});target.classList.add("focused-post");}
-    else notify("Bu istifadəçi kəşf bölməsində tapılmadı.");
   }
 }
 async function openDirectMessage(otherUserId) {
