@@ -1671,16 +1671,26 @@ async function showMessages() {
   const content = document.querySelector(".content");
   content.innerHTML = '<div class="messages-page"><div class="section-heading"><div><h2>Mesajlar</h2><p class="muted">Şəxsi söhbətlərin</p></div><button class="text-btn" id="messagesBack">← Ana səhifə</button></div><div id="conversationList" class="conversation-list"><p class="muted">Yüklənir...</p></div></div>';
   document.getElementById("messagesBack").addEventListener("click", () => location.reload());
-  const { data: conversations, error } = await supabase.from("conversations").select("id,user_one_id,user_two_id,created_at")
-    .or("user_one_id.eq." + session.user.id + ",user_two_id.eq." + session.user.id).order("created_at", {ascending:false});
+  const { data: conversations, error } = await supabase.from("conversations")
+    .select("id,user_one_id,user_two_id,created_at")
+    .or("user_one_id.eq." + session.user.id + ",user_two_id.eq." + session.user.id)
+    .order("created_at", {ascending:false});
   const list = document.getElementById("conversationList");
   if (error) { list.textContent = "Mesajlar yüklənmədi: " + error.message; return; }
-  if (!conversations?.length) { list.innerHTML = '<div class="empty-card"><h3>Hələ mesaj yoxdur</h3><p>“Kəşf et” bölməsindən istifadəçi seçib ona mesaj yaza bilərsən.</p></div>'; return; }
+  if (!conversations?.length) {
+    list.innerHTML = '<div class="empty-card"><h3>Hələ mesaj yoxdur</h3><p>“Kəşf et” bölməsindən istifadəçi seçib ona mesaj yaza bilərsən.</p></div>';
+    return;
+  }
   const otherIds = conversations.map(c => c.user_one_id === session.user.id ? c.user_two_id : c.user_one_id);
-  const [{data: people}, {data: messages}] = await Promise.all([
-    supabase.from("profiles").select("id,full_name,username").in("id", otherIds),
-    supabase.from("messages").select("conversation_id,body,created_at,sender_id,read_at").in("conversation_id", conversations.map(c=>c.id)).order("created_at",{ascending:false})
+  const [{data: people, error: peopleError}, {data: messages, error: messagesError}] = await Promise.all([
+    supabase.from("profiles").select("id,full_name,username,avatar_url").in("id", otherIds),
+    supabase.from("messages").select("conversation_id,body,created_at,sender_id,read_at")
+      .in("conversation_id", conversations.map(c=>c.id)).order("created_at",{ascending:false})
   ]);
+  if (peopleError || messagesError) {
+    list.textContent = "Söhbət məlumatlarını yükləmək olmadı: " + (peopleError || messagesError).message;
+    return;
+  }
   const peopleMap = Object.fromEntries((people||[]).map(p=>[p.id,p]));
   const latestMap = {};
   const unreadMap = {};
@@ -1688,14 +1698,45 @@ async function showMessages() {
     if(!latestMap[m.conversation_id]) latestMap[m.conversation_id]=m;
     if(m.sender_id!==session.user.id && !m.read_at) unreadMap[m.conversation_id]=(unreadMap[m.conversation_id]||0)+1;
   });
-  list.innerHTML = conversations.map(c=>{
-    const otherId=c.user_one_id===session.user.id?c.user_two_id:c.user_one_id;
-    const person=peopleMap[otherId]||{};
-    const latest=latestMap[c.id];
-    const unread=unreadMap[c.id]||0;
-    return '<button class="conversation-row '+(unread?"has-unread":"")+'" data-conversation-id="'+c.id+'"><span class="person-avatar">'+escapeHtml((person.full_name||"B").trim().charAt(0).toUpperCase())+'</span><span class="conversation-meta"><strong>'+escapeHtml(person.full_name||"BAZAR istifadəçisi")+'</strong><small>'+escapeHtml(latest?.body||"Söhbətə başla")+'</small></span>'+(unread?'<span class="conversation-unread">'+unread+'</span>':'')+'<span class="conversation-arrow">›</span></button>';
-  }).join("");
-  list.querySelectorAll("[data-conversation-id]").forEach(btn=>btn.addEventListener("click",()=>showConversation(btn.dataset.conversationId)));
+  const orderedConversations = [...conversations].sort((a,b)=>{
+    const aTime = new Date(latestMap[a.id]?.created_at || a.created_at).getTime();
+    const bTime = new Date(latestMap[b.id]?.created_at || b.created_at).getTime();
+    return bTime-aTime;
+  });
+  list.innerHTML = '<label class="conversation-search"><span>⌕</span><input id="conversationSearch" type="search" placeholder="Söhbət və mesaj axtar..." autocomplete="off"></label><div id="conversationRows" class="conversation-list"></div>';
+  const rows = document.getElementById("conversationRows");
+  const renderRows = (term = "") => {
+    const query = term.trim().toLocaleLowerCase("az");
+    const filtered = orderedConversations.filter(c=>{
+      const otherId=c.user_one_id===session.user.id?c.user_two_id:c.user_one_id;
+      const person=peopleMap[otherId]||{};
+      const latest=latestMap[c.id];
+      return [person.full_name,person.username,latest?.body].filter(Boolean).join(" ").toLocaleLowerCase("az").includes(query);
+    });
+    if (!filtered.length) {
+      rows.innerHTML = '<div class="empty-card"><h3>Nəticə tapılmadı</h3><p>Başqa ad və ya mesaj sözü ilə axtar.</p></div>';
+      return;
+    }
+    rows.innerHTML = filtered.map(c=>{
+      const otherId=c.user_one_id===session.user.id?c.user_two_id:c.user_one_id;
+      const person=peopleMap[otherId]||{};
+      const latest=latestMap[c.id];
+      const unread=unreadMap[c.id]||0;
+      const stamp=latest?.created_at || c.created_at;
+      const date=new Date(stamp);
+      const timeLabel=date.toDateString()===new Date().toDateString()
+        ? date.toLocaleTimeString("az-AZ",{hour:"2-digit",minute:"2-digit"})
+        : date.toLocaleDateString("az-AZ",{day:"2-digit",month:"short"});
+      const preview=latest?(latest.sender_id===session.user.id?"Sən: ":"")+latest.body:"Söhbətə başla";
+      const avatar=person.avatar_url
+        ? '<img src="'+escapeAttr(person.avatar_url)+'" alt="" loading="lazy">'
+        : escapeHtml((person.full_name||"B").trim().charAt(0).toUpperCase());
+      return '<button class="conversation-row '+(unread?"has-unread":"")+'" data-conversation-id="'+escapeAttr(c.id)+'"><span class="person-avatar">'+avatar+'</span><span class="conversation-meta"><strong>'+escapeHtml(person.full_name||person.username||"BAZAR istifadəçisi")+'</strong><small>'+escapeHtml(preview)+'</small></span><span class="conversation-time">'+escapeHtml(timeLabel)+'</span>'+(unread?'<span class="conversation-unread">'+unread+'</span>':'')+'<span class="conversation-arrow">›</span></button>';
+    }).join("");
+    rows.querySelectorAll("[data-conversation-id]").forEach(btn=>btn.addEventListener("click",()=>showConversation(btn.dataset.conversationId)));
+  };
+  renderRows();
+  document.getElementById("conversationSearch").addEventListener("input",event=>renderRows(event.target.value));
 }
 async function showConversation(conversationId) {
   activeConversationId = conversationId;
