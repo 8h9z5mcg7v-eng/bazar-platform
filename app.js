@@ -610,9 +610,9 @@ async function renderSocialFeed(mode = socialFeedMode) {
     const media = post.media_url ? ( /\.(mp4|webm)(\?|$)/i.test(post.media_url) ? `<video class="post-media" src="${escapeAttr(post.media_url)}" controls playsinline></video>` : `<img class="post-media" src="${escapeAttr(post.media_url)}" alt="Paylaşım şəkli" loading="lazy">` ) : "";
     return `<article class="post-card live-post" data-post-id="${post.id}">
       <div class="post-head"><div class="avatar">${escapeHtml(avatar)}</div><div><strong>${escapeHtml(name)}</strong><small>${profile.username ? "@"+escapeHtml(profile.username)+" · " : ""}${new Date(post.created_at).toLocaleString("az-AZ")}</small></div>${followedAuthorIds.has(post.author_id) ? '<span class="followed-post-tag">İzlədiyin</span>' : ''}${post.moderation_status==="review"&&currentUser?.id===post.author_id?'<span class="moderation-review-tag">Yoxlama gedir</span>':''}</div>
-      ${post.caption ? `<p class="post-copy live-caption">${escapeHtml(post.caption)}</p>` : ""}
       ${media}
-      <div class="post-actions"><button class="like-btn ${liked ? "liked" : ""}" data-like><span>${liked ? "♥" : "♡"}</span> <span>${likeCount || 0} bəyənmə</span></button><button data-comments>♧ <span>${commentCount || 0} şərh</span></button><button class="save-post-btn ${savedIds.has(post.id) ? "saved" : ""}" data-save-post>${savedIds.has(post.id) ? "★ Saxlanılıb" : "☆ Yadda saxla"}</button></div>
+      ${post.caption ? `<p class="post-copy live-caption"><strong>${escapeHtml(name)}</strong> ${escapeHtml(post.caption)}</p>` : ""}
+      <div class="post-actions"><button class="like-btn ${liked ? "liked" : ""}" data-like aria-label="Bəyən">${liked ? "♥" : "♡"}</button><button data-comments aria-label="Şərhlər">♧</button><span class="post-like-count">${likeCount || 0} bəyənmə</span><button class="save-post-btn ${savedIds.has(post.id) ? "saved" : ""}" data-save-post aria-label="Yadda saxla">${savedIds.has(post.id) ? "▣" : "▢"}</button></div>
       <div class="comment-area" hidden><div class="comment-list" id="comments-${post.id}"></div><form class="comment-form" data-comment-form><input name="comment" maxlength="1000" placeholder="Şərh yaz..." required><button type="submit">Göndər</button></form></div>
     </article>`;
   });
