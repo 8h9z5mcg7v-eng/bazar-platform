@@ -6,7 +6,7 @@
   <meta name="theme-color" content="#f6f7f9">
   <meta name="description" content="BAZAR — paylaş, kəşf et və alış-veriş et.">
   <title>BAZAR — Sosial alış-veriş</title>
-  <link rel="stylesheet" href="style.css?v=20261205-sellerreceived">
+  <link rel="stylesheet" href="style.css?v=20261205-homepicks">
 </head>
 <body>
   <header class="topbar">
@@ -60,6 +60,10 @@
         <button class="shortcut-card shortcut-community" data-view="discover"><span class="shortcut-icon">✧</span><span><strong>İcmanı kəşf et</strong><small>İstifadəçiləri izlə</small></span><b>→</b></button>
         <button class="shortcut-card shortcut-sell" data-view="sell"><span class="shortcut-icon">＋</span><span><strong>Satışa başla</strong><small>Öz mağazanı yarat</small></span><b>→</b></button>
       </section>
+      <section class="home-picks-section">
+        <div class="section-heading home-picks-heading"><div><span class="eyebrow">MAĞAZALARDAN SEÇİMLƏR</span><h2>İndi kəşf et</h2><p class="muted">Təsdiqlənmiş mağazalardan seçilən məhsullar</p></div><button class="text-btn" data-view="market">Hamısına bax →</button></div>
+        <div class="home-picks" id="homeHighlights"><div class="home-highlight-loading">Məhsullar yüklənir...</div></div>
+      </section>
       <div class="home-section-title"><div><span class="eyebrow">BAZAR-I KƏŞF ET</span><h2>Haradan başlayaq?</h2><p class="muted">Sənə maraqlı olan bölməyə keç</p></div></div>
       <div class="stories" aria-label="Kateqoriyalar">
         <button class="story" data-view="market"><span class="story-circle gradient-one">✦</span><small>Seçilənlər</small></button>
@@ -86,6 +90,6 @@
     </aside>
   </main>
   <nav class="bottom-nav" aria-label="Əsas naviqasiya"><button class="bottom-nav-item active" data-view="feed" aria-label="Ana səhifə"><span class="bottom-nav-icon">⌂</span><small>Ana səhifə</small></button><button class="bottom-nav-item" data-view="discover" aria-label="Kəşf et"><span class="bottom-nav-icon">⌕</span><small>Kəşf et</small></button><button class="bottom-nav-item bottom-create" id="mobileShareButton" aria-label="Paylaşım yarat"><span class="bottom-nav-icon">＋</span><small>Paylaş</small></button><button class="bottom-nav-item" data-view="messages" aria-label="Mesajlar"><span class="bottom-nav-icon">✉</span><small>Mesajlar</small><span class="bottom-nav-badge" id="bottomUnreadCount" hidden>0</span></button><button class="bottom-nav-item" data-view="profile" aria-label="Profil"><span class="bottom-nav-icon">♙</span><small>Profil</small></button></nav><div class="toast" id="toast" role="status"></div>
-  <script type="module" src="app.js?v=20261205-sellerreceived"></script>
+  <script type="module" src="app.js?v=20261205-homepicks"></script>
 </body>
 </html>
