@@ -2672,11 +2672,8 @@ async function openDirectMessage(otherUserId) {
   await showConversation(conversation.id);
 }
 async function showMessages() {
-  activeConversationId = null;
-  await stopConversationPresence();
-  const supabase = await supabasePromise;
-  const { data: { session } } = await supabase.auth.getSession();
-  if (!session) { openAuth("login"); return; }
+  window.location.href = "messages.html";
+}
   const content = document.querySelector(".content");
   content.innerHTML = '<div class="messages-page dm messages-list-page" id="dm"><aside class="list"><h2>Mesajlar</h2><label class="search"><input id="conversationSearch" type="search" placeholder="Axtar" aria-label="Axtar" autocomplete="off"></label><div id="conversationList" class="convs"><p class="messages-loading">Yüklənir...</p></div></aside><section class="chat" id="chat"><div class="empty">Söhbət seçin</div></section></div>';
   const { data: conversations, error } = await supabase.from("conversations")
