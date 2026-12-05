@@ -3116,29 +3116,27 @@ document.getElementById("searchInput").addEventListener("keydown", async event =
 supabasePromise.then(supabase => {
   renderSocialFeed();
   renderHomeHighlights();
+  // INITIAL_SESSION supplies the restored session. Avoid a second concurrent
+  // getSession() during startup, which can contend with the auth refresh lock.
   supabase.auth.onAuthStateChange((event, session) => {
     // Defer Supabase calls until the auth callback has returned to avoid holding
     // the client's internal auth lock while profile/realtime requests run.
     setTimeout(() => {
-      setupMessageRealtime(session);
-      setupNotificationRealtime(session);
-      refreshAuthUI(session);
-      updateCartBadge();
+      Promise.resolve(setupMessageRealtime(session)).catch(error => console.warn("Message realtime setup failed:", error));
+      Promise.resolve(setupNotificationRealtime(session)).catch(error => console.warn("Notification realtime setup failed:", error));
+      refreshAuthUI(session).catch(error => console.warn("Account UI refresh failed:", error));
+      Promise.resolve(updateCartBadge()).catch(error => console.warn("Cart badge refresh failed:", error));
       // Email-confirmation signups may receive their first session only after
       // the user opens the confirmation link; create the profile at that point.
       if (event === "SIGNED_IN" && session?.user) {
         syncProfile(session.user).catch(error => notify("Profil yaradılmadı: " + error.message));
       }
-      if (event === "PASSWORD_RECOVERY") openAuth("recovery");
+      if (event === "PASSWORD_RECOVERY" || (event === "INITIAL_SESSION" && openedFromRecoveryLink && session)) {
+        openAuth("recovery");
+      }
     }, 0);
   });
-  return supabase.auth.getSession();
-}).then(({ data, error }) => {
-  if (error) notify("Hesab statusunu yoxlamaq mümkün olmadı.");
-  setupMessageRealtime(data?.session || null);
-  setupNotificationRealtime(data?.session || null);
-  refreshAuthUI(data?.session || null);
-  updateCartBadge();
-  // The recovery event can fire during SDK initialization, before the listener above is attached.
-  if (openedFromRecoveryLink && data?.session) openAuth("recovery");
-}).catch(() => notify("Hesab xidməti hazırda yüklənmədi. Səhifəni yenilə."));
+}).catch(error => {
+  console.error("BAZAR Supabase client initialization failed:", error);
+  notify("Hesab xidməti hazırda əlçatan deyil. İnternet bağlantısını yoxla.");
+});
