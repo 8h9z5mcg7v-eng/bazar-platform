@@ -2404,12 +2404,14 @@ async function showDiscover(focusPersonId = null, append = false) {
       '<span class="discover-store-logo">' + (shop.logo_url ? '<img src="' + escapeAttr(shop.logo_url) + '" alt="">' : '▦') + '</span>' +
       '<span><strong>' + escapeHtml(shop.name) + '</strong><small>' + escapeHtml((shop.description || "Mağaza").replace(/^DEMO MAĞAZA • /, "").slice(0,54)) + '</small></span>' +
       ((shop.description || "").startsWith("DEMO MAĞAZA") ? '<em>DEMO</em>' : '') + '</button>').join("");
-    content.innerHTML = '<div class="discover-page discover-explore"><div class="section-heading"><div><h2>Kəşf et</h2><p class="muted">İlham tap, yaradıcıları və mağazaları kəşf et</p></div><button class="text-btn" id="discoverBack">← Ana səhifə</button></div>' +
-      '<label class="discover-search"><span>⌕</span><input id="discoverSearch" type="search" placeholder="Paylaşım, istifadəçi və mağaza axtar"></label>' +
-      '<section class="discover-social-section"><div class="discover-subheading"><strong>İstifadəçilər</strong><span>Profillərə bax</span></div><div class="discover-story-row">' + (stories || '<p class="muted">Hələ profil yoxdur.</p>') + '</div></section>' +
-      '<section class="discover-social-section"><div class="discover-subheading"><strong>Mağazalar</strong><span>Seçilmiş mağazalar</span></div><div class="discover-store-row">' + (storeCards || '<p class="muted">Hələ mağaza yoxdur.</p>') + '</div></section>' +
-      '<div class="discover-post-heading"><strong>Kəşf et</strong><span>Paylaşımlar</span></div><div class="discover-post-grid" id="discoverPostGrid">' + (cards || '<div class="empty-card"><h3>Hələ paylaşım yoxdur</h3><p>Yeni paylaşımlar burada görünəcək.</p></div>') + '</div></div>';
-    document.getElementById("discoverBack").addEventListener("click", () => showHome());
+    content.innerHTML = '<div class="discover-page discover-explore"><div class="discover-topbar">' +
+      '<label class="discover-search"><span>⌕</span><input id="discoverSearch" type="search" placeholder="Ara" aria-label="Kəşf et axtarışı"></label>' +
+      '<button class="discover-bookmark" id="discoverSaved" type="button" aria-label="Yadda saxlanılan paylaşımlar" title="Yadda saxlanılanlar">♧</button></div>' +
+      '<div class="discover-search-results" id="discoverSearchResults" hidden>' +
+      '<section class="discover-social-section"><div class="discover-subheading"><strong>İstifadəçilər</strong></div><div class="discover-story-row">' + (stories || '') + '</div></section>' +
+      '<section class="discover-social-section"><div class="discover-subheading"><strong>Mağazalar</strong></div><div class="discover-store-row">' + (storeCards || '') + '</div></section></div>' +
+      '<div class="discover-post-grid" id="discoverPostGrid">' + (cards || '<div class="empty-card"><h3>Hələ paylaşım yoxdur</h3><p>Yeni paylaşımlar burada görünəcək.</p></div>') + '</div></div>';
+    document.getElementById("discoverSaved").addEventListener("click", () => showSavedPosts().catch(error => notify(error.message)));
     let discoverSearchRequest = 0;
     const discoverSearchPostIds = new Set();
     const bindDiscoverResultClicks = () => {
@@ -2530,6 +2532,7 @@ async function showDiscover(focusPersonId = null, append = false) {
           (shop.logo_url ? '<img src="' + escapeAttr(shop.logo_url) + '" alt="">' : "▦") +
           '</span><span><strong>' + escapeHtml(shop.name || "Mağaza") + '</strong><small>' + escapeHtml((shop.description || "Mağaza").slice(0,54)) + '</small></span></button>'
         ).join("");
+        if (profileHtml || shopHtml) content.querySelector("#discoverSearchResults")?.removeAttribute("hidden");
         if (profileHtml) content.querySelector(".discover-story-row")?.insertAdjacentHTML("beforeend", profileHtml);
         if (shopHtml) content.querySelector(".discover-store-row")?.insertAdjacentHTML("beforeend", shopHtml);
         remoteSearchOffset=(postResult.data||[]).length;
@@ -2544,6 +2547,7 @@ async function showDiscover(focusPersonId = null, append = false) {
         }
         bindDiscoverResultClicks();
       }
+      if (term && content.querySelector("#discoverSearchResults")) content.querySelector("#discoverSearchResults").removeAttribute("hidden");
       [[".discover-story-row", ".discover-story"], [".discover-store-row", ".discover-store"], [".discover-post-grid", ".discover-post-tile"]].forEach(([containerSelector, itemSelector]) => {
         const container = content.querySelector(containerSelector);
         if (container && !container.querySelector(itemSelector + ":not([hidden])") && term) {
