@@ -249,3 +249,19 @@
 .seller-stock-history-row span{white-space:nowrap;color:#687586}
 .seller-stock-history-row b{white-space:nowrap}
 @media(max-width:520px){.seller-stock-history-row{grid-template-columns:minmax(0,1fr) auto;gap:7px}.seller-stock-history-row b{grid-column:2;justify-self:end}.seller-stock-history-row span{grid-column:2;grid-row:1}}
+
+
+/* Order delivery status timeline */
+.order-timeline{margin:14px 0 2px;padding:13px 14px;border:1px solid #edf0f3;border-radius:12px;background:#fbfcfd}
+.order-timeline>strong{display:block;margin-bottom:12px;color:#344052;font-size:12px}
+.order-timeline ol{list-style:none;margin:0;padding:0 0 0 3px;display:grid;gap:0}
+.order-timeline li{position:relative;display:flex;gap:10px;min-height:48px;padding:0 0 12px}
+.order-timeline li:not(:last-child):before{content:"";position:absolute;left:5px;top:12px;bottom:-1px;width:2px;background:#e5e9ee}
+.order-timeline-dot{position:relative;z-index:1;flex:0 0 12px;width:12px;height:12px;margin-top:2px;border:2px solid #e87950;border-radius:50%;background:#fff}
+.order-timeline li.is-complete .order-timeline-dot{border-color:#269568;background:#e9f7f0}
+.order-timeline li.is-cancelled .order-timeline-dot{border-color:#c84d4d;background:#fff0f0}
+.order-timeline li div{display:grid;gap:4px;min-width:0}
+.order-timeline li b{color:#344052;font-size:11px;font-weight:750}
+.order-timeline li small{color:#8993a0;font-size:10px;line-height:1.4}
+.order-timeline-empty{margin-top:12px;color:#8993a0;font-size:11px}
+.order-card [data-confirm-received]{margin-top:12px}
