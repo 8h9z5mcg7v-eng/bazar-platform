@@ -2089,10 +2089,12 @@ function openDiscoverPostViewer(items, startIndex = 0) {
   viewer.setAttribute("role", "dialog");
   viewer.setAttribute("aria-modal", "true");
   viewer.setAttribute("aria-label", "Paylaşım");
-  viewer.innerHTML = '<header class="discover-viewer-header"><button type="button" class="discover-viewer-back" aria-label="Geri">‹</button><strong>Kəşf et</strong><span class="discover-viewer-count"></span></header><main class="discover-viewer-scroll"><article class="discover-viewer-post"><div class="discover-viewer-media-wrap"><div class="discover-image-loading" aria-label="Şəkil yüklənir"></div><img class="discover-viewer-media" alt=""></div><div class="discover-viewer-overlay"><div class="discover-viewer-author"><span class="discover-viewer-avatar"></span><span class="discover-viewer-author-meta"><strong></strong><small></small></span><button type="button" class="discover-viewer-more" aria-label="Daha çox">•••</button></div><div class="discover-viewer-caption"></div><div class="discover-viewer-likes"></div><div class="discover-viewer-actions"><div><button type="button" class="discover-viewer-like" aria-label="Bəyən">♡</button><button type="button" class="discover-viewer-comment" aria-label="Şərh yaz">♧</button><button type="button" class="discover-viewer-share" aria-label="Paylaş">➤</button></div><button type="button" class="discover-viewer-save" aria-label="Yadda saxla">♧</button></div><button type="button" class="discover-viewer-comments-link">Şərhlərə bax</button><div class="discover-viewer-comments" hidden></div><form class="discover-viewer-comment-form"><input name="comment" maxlength="1000" placeholder="Şərh əlavə et..." required><button type="submit">Paylaş</button></form><small class="discover-viewer-date"></small></div></article></main>';
+  viewer.innerHTML = '<header class="discover-viewer-header"><button type="button" class="discover-viewer-back" aria-label="Geri">‹</button><strong>Kəşf et</strong><span class="discover-viewer-count"></span></header><main class="discover-viewer-scroll"><article class="discover-viewer-post"><div class="discover-viewer-media-wrap"><div class="discover-image-loading" aria-label="Media yüklənir"></div><img class="discover-viewer-media" alt=""><video class="discover-viewer-video" playsinline loop muted hidden></video><button type="button" class="discover-video-sound" aria-label="Səsi aç" hidden>🔇</button></div><div class="discover-viewer-overlay"><div class="discover-viewer-author"><span class="discover-viewer-avatar"></span><span class="discover-viewer-author-meta"><strong></strong><small></small></span><button type="button" class="discover-viewer-more" aria-label="Daha çox">•••</button></div><div class="discover-viewer-caption"></div><div class="discover-viewer-likes"></div><div class="discover-viewer-actions"><div><button type="button" class="discover-viewer-like" aria-label="Bəyən">♡</button><button type="button" class="discover-viewer-comment" aria-label="Şərh yaz">♧</button><button type="button" class="discover-viewer-share" aria-label="Paylaş">➤</button></div><button type="button" class="discover-viewer-save" aria-label="Yadda saxla">♧</button></div><button type="button" class="discover-viewer-comments-link">Şərhlərə bax</button><div class="discover-viewer-comments" hidden></div><form class="discover-viewer-comment-form"><input name="comment" maxlength="1000" placeholder="Şərh əlavə et..." required><button type="submit">Paylaş</button></form><small class="discover-viewer-date"></small></div></article></main>';
   document.body.appendChild(viewer);
   const scroll=viewer.querySelector(".discover-viewer-scroll");
   const img=viewer.querySelector(".discover-viewer-media");
+  const video=viewer.querySelector(".discover-viewer-video");
+  const sound=viewer.querySelector(".discover-video-sound");
   const back=viewer.querySelector(".discover-viewer-back");
   const like=viewer.querySelector(".discover-viewer-like");
   const save=viewer.querySelector(".discover-viewer-save");
@@ -2130,11 +2132,15 @@ function openDiscoverPostViewer(items, startIndex = 0) {
     [1,-1].forEach(offset=>{
       const item=posts[(current+offset+posts.length)%posts.length];
       if(!item?.src)return;
-      const cached=new Image();cached.decoding="async";cached.src=item.src;
+      if(item.mediaType==="video"){const cached=document.createElement("video");cached.preload="metadata";cached.src=item.src;}
+      else{const cached=new Image();cached.decoding="async";cached.src=item.src;}
     });
   };
   img.addEventListener("load",()=>{imageLoader.classList.remove("failed");imageLoader.classList.add("loaded");});
   img.addEventListener("error",()=>{imageLoader.classList.remove("loaded");imageLoader.classList.add("failed");imageLoader.textContent="Şəkil yüklənmədi";});
+  video.addEventListener("loadeddata",()=>{imageLoader.classList.remove("failed");imageLoader.classList.add("loaded");});
+  video.addEventListener("error",()=>{imageLoader.classList.remove("loaded");imageLoader.classList.add("failed");imageLoader.textContent="Video yüklənmədi";});
+  sound.addEventListener("click",()=>{video.muted=!video.muted;sound.textContent=video.muted?"🔇":"🔊";sound.setAttribute("aria-label",video.muted?"Səsi aç":"Səsi bağla");});
   async function refreshEngagement(post,version) {
     const supabase=await supabasePromise;
     const [{count:likeCount},{count:commentCount},{data:{session}}]=await Promise.all([
@@ -2162,9 +2168,10 @@ function openDiscoverPostViewer(items, startIndex = 0) {
     viewer.querySelector(".discover-viewer-author-meta strong").textContent=activePost.author;
     viewer.querySelector(".discover-viewer-author-meta small").textContent=activePost.username?"@"+activePost.username:"BAZAR üzvü";
     imageLoader.classList.remove("loaded","failed");imageLoader.textContent="";
-    img.alt=activePost.alt||"Paylaşım";
-    if(img.src!==activePost.src)img.src=activePost.src;
-    if(img.complete&&img.naturalWidth>0)imageLoader.classList.add("loaded");
+    const isVideo=activePost.mediaType==="video";
+    img.hidden=isVideo;video.hidden=!isVideo;sound.hidden=!isVideo;
+    if(isVideo){img.removeAttribute("src");video.pause();video.muted=true;sound.textContent="🔇";sound.setAttribute("aria-label","Səsi aç");if(video.src!==activePost.src){video.src=activePost.src;video.load();}video.play().catch(()=>{});}
+    else{video.pause();video.removeAttribute("src");img.alt=activePost.alt||"Paylaşım";if(img.src!==activePost.src)img.src=activePost.src;if(img.complete&&img.naturalWidth>0)imageLoader.classList.add("loaded");}
     viewer.querySelector(".discover-viewer-count").textContent=(current+1)+" / "+posts.length;
     viewer.querySelector(".discover-viewer-caption").innerHTML="<strong>"+escapeHtml(activePost.author)+"</strong> "+escapeHtml(activePost.caption.replace(/^DEMO • /,""));
     viewer.querySelector(".discover-viewer-date").textContent=new Date(activePost.createdAt).toLocaleDateString("az-AZ");
@@ -2243,12 +2250,12 @@ async function showDiscover(focusPersonId = null, append = false) {
     : { data: [], error: null };
   if (profileError) { notify("Profil məlumatları yüklənmədi: " + profileError.message); return; }
   const profileMap = Object.fromEntries((profiles || []).map(profile => [profile.id, profile]));
-  const photoPosts = rows.filter(post => post.media_url && /^https?:\/\//i.test(post.media_url) && !/\.(mp4|webm)(\?|$)/i.test(post.media_url));
+  const photoPosts = rows.filter(post => post.media_url && /^https?:\/\//i.test(post.media_url));
   discoverPhotoPostIds = photoPosts.map(post => post.id);
   discoverPhotoItems = photoPosts.map(post => {
     const profile = profileMap[post.author_id] || {};
     const author = profile.full_name || profile.username || "BAZAR istifadəçisi";
-    return {src:post.media_url,alt:author + " · " + String(post.caption || "").replace(/^DEMO • /,""),postId:post.id,authorId:post.author_id,author,username:profile.username || "",avatar:profile.avatar_url || "",caption:post.caption || "",createdAt:post.created_at};
+    return {src:post.media_url,mediaType:/\.(mp4|webm)(\?|$)/i.test(post.media_url)?"video":"image",alt:author + " · " + String(post.caption || "").replace(/^DEMO • /,""),postId:post.id,authorId:post.author_id,author,username:profile.username || "",avatar:profile.avatar_url || "",caption:post.caption || "",createdAt:post.created_at};
   });
   const cards = (append ? (pageRows || []) : rows).map(post => {
     const profile = profileMap[post.author_id] || {};
