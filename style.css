@@ -300,3 +300,5 @@
 .profile-actions{display:flex;gap:8px;flex-wrap:wrap;margin-top:14px}.profile-actions button{min-height:38px}.admin-actions select[data-report-status]{max-width:145px;border:1px solid #dfe4e9;border-radius:9px;padding:9px;background:#fff;color:#465264;font:inherit;font-size:12px}.admin-request p{font-size:13px;color:#647184;white-space:pre-wrap;overflow-wrap:anywhere;margin:8px 0}
 
 .moderation-review-tag{display:inline-flex;align-items:center;margin:4px 6px;padding:4px 8px;border-radius:999px;background:#fff4d6;color:#865b12;font-size:11px;font-weight:600}.admin-request p{overflow-wrap:anywhere;white-space:pre-wrap}
+
+.risk-indicator{display:inline-flex;width:max-content;margin:5px 6px;padding:4px 9px;border-radius:999px;font-size:11px;font-weight:700}.risk-low{background:#e9f6ee;color:#246b40}.risk-medium{background:#fff3d8;color:#805710}.risk-high{background:#fde8e7;color:#9b2c25}.risk-reasons{display:block;color:var(--muted,#687386);font-size:12px;line-height:1.45;margin:4px 0 8px;overflow-wrap:anywhere}
