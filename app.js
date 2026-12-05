@@ -1766,20 +1766,22 @@ async function showConversation(conversationId) {
   await refreshUnreadCount(session);
   const content=document.querySelector(".content");
   const name=person?.full_name||"BAZAR istifadəçisi";
-  content.innerHTML='<div class="messages-page"><div class="section-heading"><div><h2>'+escapeHtml(name)+'</h2><p class="muted">Şəxsi mesajlaşma</p></div><button class="text-btn" id="backMessages">← Mesajlar</button></div><div class="chat-box"><div class="chat-history" id="chatHistory"></div><form id="sendMessageForm" class="chat-compose"><textarea name="body" rows="2" maxlength="1000" placeholder="Mesajını yaz..."></textarea><div class="chat-attachment-row"><label class="chat-attach-label" for="chatImage">Şəkil əlavə et</label><input id="chatImage" name="image" type="file" accept="image/jpeg,image/png,image/webp" /><span class="muted">JPG, PNG, WEBP · maksimum 5 MB</span></div><button class="primary-btn" type="submit">Göndər</button></form></div></div>';
+  content.innerHTML='<div class="messages-page"><div class="section-heading"><div><h2>'+escapeHtml(name)+'</h2><p class="muted">Şəxsi mesajlaşma</p></div><button class="text-btn" id="backMessages">← Mesajlar</button></div><div class="chat-box"><div class="chat-history" id="chatHistory"></div><form id="sendMessageForm" class="chat-compose"><textarea name="body" rows="2" maxlength="1000" placeholder="Mesajını yaz..."></textarea><div class="chat-attachment-row"><label class="chat-attach-label" for="chatImage">Şəkil əlavə et</label><input id="chatImage" name="image" type="file" accept="image/jpeg,image/png,image/webp" /><span class="muted">JPG, PNG, WEBP · maksimum 5 MB</span></div><div class="chat-audio-row"><button class="outline-btn" type="button" id="chatRecordAudio">🎙 Səs yaz</button><span id="chatAudioStatus" class="muted">Mikrofon yalnız düyməyə basanda aktivləşir.</span><audio id="chatAudioPreview" controls hidden></audio><button class="text-btn" type="button" id="chatClearAudio" hidden>Sil</button></div><button class="primary-btn" type="submit">Göndər</button></form></div></div>';
   document.getElementById("backMessages").addEventListener("click",showMessages);
   const history=document.getElementById("chatHistory");
   if(error) history.textContent="Mesajlar yüklənmədi: "+error.message;
   else if(!messages?.length) history.innerHTML='<p class="muted chat-empty">Söhbət başladı. İlk mesajı sən göndər.</p>';
   else {
     const rendered = await Promise.all(messages.map(async m => {
-      const match = m.body.match(/^\[\[BAZAR_IMAGE:([^\]]+)\]\](?:\n([\s\S]*))?$/);
+      const match = m.body.match(/^\[\[BAZAR_(IMAGE|AUDIO):([^\]]+)\]\](?:\n([\s\S]*))?$/);
       let media = "", body = m.body;
       if (match) {
-        body = match[2] || "";
-        const { data: signed, error: signedError } = await supabase.storage.from("bazar-chat-media").createSignedUrl(match[1], 3600);
-        if (!signedError && signed?.signedUrl) media = '<a class="chat-image-link" href="' + escapeAttr(signed.signedUrl) + '" target="_blank" rel="noopener"><img class="chat-image" src="' + escapeAttr(signed.signedUrl) + '" alt="Mesaj şəkli" loading="lazy"></a>';
-        else media = '<p class="muted">Şəkil açıla bilmədi.</p>';
+        body = match[3] || "";
+        const bucket = match[1] === "IMAGE" ? "bazar-chat-media" : "bazar-chat-audio";
+        const { data: signed, error: signedError } = await supabase.storage.from(bucket).createSignedUrl(match[2], 3600);
+        if (!signedError && signed?.signedUrl && match[1] === "IMAGE") media = '<a class="chat-image-link" href="' + escapeAttr(signed.signedUrl) + '" target="_blank" rel="noopener"><img class="chat-image" src="' + escapeAttr(signed.signedUrl) + '" alt="Mesaj şəkli" loading="lazy"></a>';
+        else if (!signedError && signed?.signedUrl) media = '<audio class="chat-audio-player" controls preload="metadata" src="' + escapeAttr(signed.signedUrl) + '">Brauzer audio oynatmağı dəstəkləmir.</audio>';
+        else media = '<p class="muted">' + (match[1] === "IMAGE" ? "Şəkil" : "Səs") + ' açıla bilmədi.</p>';
       }
       return '<div class="chat-bubble '+(m.sender_id===session.user.id?"mine":"")+'" data-message-id="'+escapeAttr(m.id)+'">'+media+(body?'<p>'+escapeHtml(body)+'</p>':"")+'<small>'+new Date(m.created_at).toLocaleString("az-AZ")+(m.sender_id===session.user.id?(m.read_at?" · Oxundu":" · Göndərildi"):"")+'</small></div>';
     }));
@@ -1787,6 +1789,85 @@ async function showConversation(conversationId) {
   }
   history.scrollTop=history.scrollHeight;
   const messageInput = document.querySelector("#sendMessageForm textarea");
+  const recordButton = document.getElementById("chatRecordAudio");
+  const audioStatus = document.getElementById("chatAudioStatus");
+  const audioPreview = document.getElementById("chatAudioPreview");
+  const clearAudioButton = document.getElementById("chatClearAudio");
+  let audioRecorder = null, audioStream = null, audioChunks = [], recordedAudioBlob = null, audioPreviewUrl = null, audioRecordTimeout = null;
+  if (!navigator.mediaDevices?.getUserMedia || typeof MediaRecorder === "undefined") {
+    recordButton.disabled = true;
+    audioStatus.textContent = "Bu brauzerdə səs yazısı dəstəklənmir. Mətn və şəkil göndərə bilərsən.";
+  }
+  recordButton.addEventListener("click", async () => {
+    if (audioRecorder?.state === "recording") {
+      audioRecorder.stop();
+      recordButton.textContent = "🎙 Səs yaz";
+      audioStatus.textContent = "Səs hazırlanır...";
+      return;
+    }
+    try {
+      recordedAudioBlob = null;
+      audioPreview.hidden = true;
+      clearAudioButton.hidden = true;
+      if (audioPreviewUrl) URL.revokeObjectURL(audioPreviewUrl);
+      audioPreviewUrl = null;
+      audioChunks = [];
+      audioStream = await navigator.mediaDevices.getUserMedia({audio:true});
+      const preferredTypes = ["audio/mp4", "audio/webm;codecs=opus", "audio/webm", "audio/ogg;codecs=opus"];
+      const mimeType = preferredTypes.find(type => MediaRecorder.isTypeSupported?.(type));
+      audioRecorder = new MediaRecorder(audioStream, mimeType ? {mimeType} : undefined);
+      audioRecorder.addEventListener("dataavailable", event => { if (event.data?.size) audioChunks.push(event.data); });
+      audioRecorder.addEventListener("stop", () => {
+        if (audioRecordTimeout) clearTimeout(audioRecordTimeout);
+        audioStream?.getTracks().forEach(track => track.stop());
+        audioStream = null;
+        recordedAudioBlob = new Blob(audioChunks, {type:audioRecorder.mimeType || mimeType || "audio/mp4"});
+        if (recordedAudioBlob.size > 20 * 1024 * 1024) {
+          recordedAudioBlob = null;
+          audioStatus.textContent = "Səs faylı 20 MB limitini keçdi. Daha qısa yaz.";
+          recordButton.textContent = "Yenidən yaz";
+          return;
+        }
+        audioPreviewUrl = URL.createObjectURL(recordedAudioBlob);
+        audioPreview.src = audioPreviewUrl;
+        audioPreview.hidden = false;
+        clearAudioButton.hidden = false;
+        audioStatus.textContent = "Səs mesajı hazırdır. Göndər düyməsinə basa bilərsən.";
+        recordButton.textContent = "Yenidən yaz";
+      });
+      audioRecorder.addEventListener("error", () => {
+        audioStream?.getTracks().forEach(track => track.stop());
+        audioStream = null;
+        audioStatus.textContent = "Səs yazısı zamanı xəta baş verdi.";
+        recordButton.textContent = "Yenidən yaz";
+      });
+      audioRecorder.start();
+      recordButton.textContent = "■ Yazını dayandır";
+      audioStatus.textContent = "Səs yazılır...";
+      audioRecordTimeout = setTimeout(() => {
+        if (audioRecorder?.state === "recording") {
+          audioRecorder.stop();
+          recordButton.textContent = "🎙 Səs yaz";
+        }
+      }, 90000);
+    } catch (error) {
+      audioStream?.getTracks().forEach(track => track.stop());
+      audioStream = null;
+      audioStatus.textContent = error.name === "NotAllowedError" ? "Mikrofon icazəsi verilmədi." : "Mikrofon açıla bilmədi: " + error.message;
+      recordButton.textContent = "Yenidən yaz";
+    }
+  });
+  clearAudioButton.addEventListener("click", () => {
+    recordedAudioBlob = null;
+    audioPreview.pause();
+    audioPreview.removeAttribute("src");
+    audioPreview.hidden = true;
+    clearAudioButton.hidden = true;
+    if (audioPreviewUrl) URL.revokeObjectURL(audioPreviewUrl);
+    audioPreviewUrl = null;
+    audioStatus.textContent = "Səs mesajı silindi.";
+    recordButton.textContent = "🎙 Səs yaz";
+  });
   messageInput.addEventListener("keydown", event => {
     if (event.key === "Enter" && !event.shiftKey && !event.isComposing) {
       event.preventDefault();
@@ -1795,8 +1876,10 @@ async function showConversation(conversationId) {
   });
   document.getElementById("sendMessageForm").addEventListener("submit",async event=>{
     event.preventDefault();
-    const form=event.currentTarget, input=form.elements.body, body=input.value.trim(), file=form.elements.image.files?.[0], button=form.querySelector("button");
-    if(!body && !file)return;
+    const form=event.currentTarget, input=form.elements.body, body=input.value.trim(), file=form.elements.image.files?.[0], button=form.querySelector('button[type="submit"]');
+    if (audioRecorder?.state === "recording") { audioRecorder.stop(); recordButton.textContent="🎙 Səs yaz"; audioStatus.textContent="Səs hazırlanır; hazır olanda yenidən Göndər düyməsinə bas."; return; }
+    if (file && recordedAudioBlob) { notify("Bir mesajda ya şəkil, ya da səs göndər."); return; }
+    if(!body && !file && !recordedAudioBlob)return;
     button.disabled=true;
     button.textContent="Göndərilir...";
     try {
@@ -1809,6 +1892,16 @@ async function showConversation(conversationId) {
         const {error:uploadError}=await supabase.storage.from("bazar-chat-media").upload(path,file,{cacheControl:"3600",upsert:false,contentType:file.type});
         if(uploadError) throw uploadError;
         messageBody="[[BAZAR_IMAGE:"+path+"]]" +(body?"\n"+body:"");
+      } else if (recordedAudioBlob) {
+        const mime = recordedAudioBlob.type.split(";")[0].toLowerCase();
+        const allowedAudio = {"audio/mp4":"m4a","audio/webm":"webm","audio/ogg":"ogg","audio/aac":"aac"};
+        const ext = allowedAudio[mime];
+        if (!ext) throw new Error("Bu brauzerin səs formatı dəstəklənmir. Mətn və ya şəkil göndər.");
+        if (recordedAudioBlob.size > 20 * 1024 * 1024) throw new Error("Səs faylı 20 MB-dan böyük olmamalıdır.");
+        const path = conversationId+"/"+session.user.id+"/"+Date.now()+"-"+Math.random().toString(36).slice(2,10)+"."+ext;
+        const {error:uploadError}=await supabase.storage.from("bazar-chat-audio").upload(path,recordedAudioBlob,{cacheControl:"3600",upsert:false,contentType:mime});
+        if(uploadError) throw uploadError;
+        messageBody="[[BAZAR_AUDIO:"+path+"]]" +(body?"\n"+body:"");
       }
       const result=await supabase.from("messages").insert({conversation_id:conversationId,sender_id:session.user.id,body:messageBody});
       if(result.error) throw result.error;
