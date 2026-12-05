@@ -1245,7 +1245,9 @@ async function showOrders(focusOrderId = null) {
   if (shopIds.length) {
     const { data: products, error: productsError } = await supabase.from("products").select("id").in("shop_id", shopIds);
     if (productsError) { document.getElementById("ordersContent").textContent = "Məhsullar yüklənmədi: " + productsError.message; return; }
-    const productIds = (products || []).map(product => product.id);
+    const {data:shopOwnerProfile,error:shopOwnerProfileError}=await supabase.from("profiles").select("phone_verified").eq("id",shop.owner_id).maybeSingle();
+  if(shopOwnerProfileError)notify("Satıcı təsdiqi yüklənmədi: "+shopOwnerProfileError.message);
+  const productIds = (products || []).map(product => product.id);
     if (productIds.length) {
       const { data, error } = await supabase.from("orders")
         .select("id,buyer_id,product_id,quantity,total,status,created_at,recipient_name,recipient_phone,delivery_city,delivery_address,delivery_note,tracking_code,estimated_delivery_date,dispatch_note,products(name)")
@@ -1415,7 +1417,7 @@ async function showMarket() {
   const grid = document.getElementById("marketProducts");
   const shopsGrid = document.getElementById("marketShops");
   const { data: shops, error: shopsError } = await supabase.from("shops")
-    .select("id,name,description,logo_url,cover_url,created_at").eq("status","approved").order("created_at",{ascending:false}).limit(100);
+    .select("id,owner_id,name,description,logo_url,cover_url,created_at").eq("status","approved").order("created_at",{ascending:false}).limit(100);
   if (shopsError) {
     shopsGrid.innerHTML = '<div class="empty-card"><p>Mağazaları yükləmək olmadı: ' + escapeHtml(shopsError.message) + '</p></div>';
   } else if (!shops?.length) {
@@ -1427,7 +1429,17 @@ async function showMarket() {
       const { data: shopFollows } = await supabase.from("shop_follows").select("shop_id").eq("user_id", marketSession.user.id);
       followedShopIds = new Set((shopFollows || []).map(row => row.shop_id));
     }
-    shopsGrid.innerHTML = shops.map(shop => '<article class="market-shop-card" data-search="' + escapeAttr((shop.name + " " + (shop.description || "")).toLowerCase()) + '">' + (shop.logo_url && /^https?:\/\//i.test(shop.logo_url) ? '<img class="market-shop-avatar" src="' + escapeAttr(shop.logo_url) + '" alt="' + escapeAttr(shop.name) + '">' : '<div class="market-shop-avatar">▦</div>') + '<div><strong>' + escapeHtml(shop.name) + '</strong><p>' + escapeHtml(shop.description || "BAZAR mağazası") + '</p><button class="outline-btn" data-open-shop="' + escapeAttr(shop.id) + '">Mağazaya bax</button><button class="shop-follow-btn ' + (followedShopIds.has(shop.id) ? 'following' : '') + '" data-shop-follow="' + escapeAttr(shop.id) + '">' + (followedShopIds.has(shop.id) ? '✓ İzləyirsən' : '+ Mağazanı izlə') + '</button></div><span class="seller-status approved">Təsdiqlənib</span></article>').join("");
+    const shopOwnerIds=[...new Set(shops.map(shop=>shop.owner_id).filter(Boolean))];
+    const [{data:shopOwnerProfiles,error:shopOwnerProfilesError},{data:shopRatingRows,error:shopRatingRowsError}]=await Promise.all([
+      shopOwnerIds.length?supabase.from("profiles").select("id,phone_verified").in("id",shopOwnerIds):Promise.resolve({data:[],error:null}),
+      supabase.from("shop_reviews").select("shop_id,rating").in("shop_id",shops.map(shop=>shop.id))
+    ]);
+    if(shopOwnerProfilesError)notify("Satıcı təsdiqləri yüklənmədi: "+shopOwnerProfilesError.message);
+    if(shopRatingRowsError)notify("Satıcı reytinqləri yüklənmədi: "+shopRatingRowsError.message);
+    const verifiedSellerIds=new Set((shopOwnerProfiles||[]).filter(profile=>profile.phone_verified).map(profile=>profile.id));
+    const shopRatingStats=new Map();
+    (shopRatingRows||[]).forEach(row=>{const item=shopRatingStats.get(row.shop_id)||{total:0,count:0};item.total+=Number(row.rating);item.count++;shopRatingStats.set(row.shop_id,item);});
+    shopsGrid.innerHTML = shops.map(shop => '<article class="market-shop-card" data-search="' + escapeAttr((shop.name + " " + (shop.description || "")).toLowerCase()) + '">' + (shop.logo_url && /^https?:\/\//i.test(shop.logo_url) ? '<img class="market-shop-avatar" src="' + escapeAttr(shop.logo_url) + '" alt="' + escapeAttr(shop.name) + '">' : '<div class="market-shop-avatar">▦</div>') + '<div><strong>' + escapeHtml(shop.name) + '</strong>' + (verifiedSellerIds.has(shop.owner_id) ? '<span class="seller-verified-badge">✓ Telefonu təsdiqlənib</span>' : '') + (shopRatingStats.has(shop.id) ? '<p class="market-rating">★ ' + (shopRatingStats.get(shop.id).total/shopRatingStats.get(shop.id).count).toFixed(1) + ' · ' + shopRatingStats.get(shop.id).count + ' rəy</p>' : '<p class="market-rating muted">Hələ satıcı rəyi yoxdur</p>') + '<p>' + escapeHtml(shop.description || "BAZAR mağazası") + '</p><button class="outline-btn" data-open-shop="' + escapeAttr(shop.id) + '">Mağazaya bax</button><button class="shop-follow-btn ' + (followedShopIds.has(shop.id) ? 'following' : '') + '" data-shop-follow="' + escapeAttr(shop.id) + '">' + (followedShopIds.has(shop.id) ? '✓ İzləyirsən' : '+ Mağazanı izlə') + '</button></div><span class="seller-status approved">Təsdiqlənib</span></article>').join("");
     shopsGrid.querySelectorAll("[data-open-shop]").forEach(button => button.addEventListener("click", () => showMarketShop(button.dataset.openShop).catch(error => notify("Mağaza açıla bilmədi: " + error.message))));
     shopsGrid.querySelectorAll("[data-shop-follow]").forEach(button => button.addEventListener("click", async () => {
       if (!marketSession) { openAuth("login"); return; }
@@ -1581,7 +1593,7 @@ async function showMarketShop(shopId) {
     reviewForm = '<form id="shopReviewForm" class="profile-form"><h3>Satıcı rəyini yenilə</h3><label>Qiymət<select id="shopReviewRating" required><option value="5">★★★★★ — Əla</option><option value="4">★★★★☆ — Yaxşı</option><option value="3">★★★☆☆ — Orta</option><option value="2">★★☆☆☆ — Zəif</option><option value="1">★☆☆☆☆ — Pis</option></select></label><label>Rəyin<textarea id="shopReviewComment" rows="3" maxlength="1000">' + escapeHtml(ownShopReview.comment || "") + '</textarea></label><button class="primary-btn" type="submit">Rəyi yenilə</button></form>';
   }
   const sellerReviewList = (shopReviews || []).slice(0, 5).map(review => '<p class="muted">★ ' + Number(review.rating) + ' · ' + escapeHtml(review.comment || "Rəy mətni yoxdur") + '</p>').join("");
-  target.insertAdjacentHTML("beforebegin", '<section class="seller-card">' + (shop.cover_url && /^https?:\/\//i.test(shop.cover_url) ? '<img src="' + escapeAttr(shop.cover_url) + '" alt="Mağaza örtüyü" style="width:100%;max-height:190px;object-fit:cover;border-radius:14px;margin-bottom:14px">' : '') + '<div class="section-heading"><div class="seller-top">' + (shop.logo_url && /^https?:\/\//i.test(shop.logo_url) ? '<img src="' + escapeAttr(shop.logo_url) + '" alt="Mağaza loqosu" style="width:76px;height:76px;object-fit:cover;border-radius:18px">' : '<div class="seller-icon">▦</div>') + '<div><h2>' + escapeHtml(shop.name) + '</h2><p class="muted">' + escapeHtml(shop.description || "BAZAR mağazası") + '</p></div></div><span class="seller-status approved">Təsdiqlənib</span></div><div class="market-rating">Satıcı reytinqi: ★ ' + sellerAverage + ' · ' + (shopReviews?.length || 0) + ' rəy</div>' + (sellerReviewList || '<p class="muted">Hələ satıcı rəyi yoxdur.</p>') + reviewForm + (shop.owner_id ? '<button class="market-contact" id="shopOwnerMessage">Satıcıya yaz</button>' : '') + '<p class="muted">' + (products || []).length + ' təsdiqlənmiş məhsul</p></section>');
+  target.insertAdjacentHTML("beforebegin", '<section class="seller-card">' + (shop.cover_url && /^https?:\/\//i.test(shop.cover_url) ? '<img src="' + escapeAttr(shop.cover_url) + '" alt="Mağaza örtüyü" style="width:100%;max-height:190px;object-fit:cover;border-radius:14px;margin-bottom:14px">' : '') + '<div class="section-heading"><div class="seller-top">' + (shop.logo_url && /^https?:\/\//i.test(shop.logo_url) ? '<img src="' + escapeAttr(shop.logo_url) + '" alt="Mağaza loqosu" style="width:76px;height:76px;object-fit:cover;border-radius:18px">' : '<div class="seller-icon">▦</div>') + '<div><h2>' + escapeHtml(shop.name) + '</h2>' + (shopOwnerProfile?.phone_verified ? '<span class="seller-verified-badge">✓ Telefonu təsdiqlənib</span>' : '') + '<p class="muted">' + escapeHtml(shop.description || "BAZAR mağazası") + '</p></div></div><span class="seller-status approved">Təsdiqlənib</span></div><div class="market-rating">Satıcı reytinqi: ★ ' + sellerAverage + ' · ' + (shopReviews?.length || 0) + ' rəy</div>' + (sellerReviewList || '<p class="muted">Hələ satıcı rəyi yoxdur.</p>') + reviewForm + (shop.owner_id ? '<button class="market-contact" id="shopOwnerMessage">Satıcıya yaz</button>' : '') + '<p class="muted">' + (products || []).length + ' təsdiqlənmiş məhsul</p></section>');
   if (shop.owner_id) document.getElementById("shopOwnerMessage")?.addEventListener("click", () => openDirectMessage(shop.owner_id).catch(error => notify(error.message)));
   const shopReviewForm = document.getElementById("shopReviewForm");
   if (shopReviewForm) {
