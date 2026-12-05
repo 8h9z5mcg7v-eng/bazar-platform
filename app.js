@@ -735,7 +735,18 @@ async function showSellerCabinet() {
   const statusLabel = shop.status === "approved" ? "Təsdiqlənib" : shop.status === "rejected" ? "Rədd edilib" : "Yoxlanılır";
   let productRows = [];
   let sellerStatsHtml = "";
+  let sellerTrustHtml = "";
   let renderSellerStats = null;
+  if (shop.status === "approved") {
+    const { data: trustStats, error: trustStatsError } = await supabase.from("shop_trust_stats")
+      .select("completed_orders,rated_orders,average_rating,dated_deliveries,on_time_deliveries,on_time_rate,trust_score,updated_at")
+      .eq("shop_id", shop.id).maybeSingle();
+    if (trustStatsError) notify("Etibar statistikası yüklənmədi: " + trustStatsError.message);
+    const hasScore = trustStats?.trust_score !== null && trustStats?.trust_score !== undefined;
+    sellerTrustHtml = '<section class="seller-card seller-trust-dashboard"><div class="seller-stats-heading"><div><h3>Mağaza etibarı</h3><p class="muted">Müştəri rəyləri və çatdırılma göstəriciləri</p></div><span class="seller-trust-score">' + (hasScore ? Number(trustStats.trust_score).toFixed(1) + '<small>/100</small>' : '—') + '</span></div>' +
+      '<div class="seller-trust-metrics"><div><span>Tamamlanmış sifariş</span><strong>' + Number(trustStats?.completed_orders || 0) + '</strong></div><div><span>Orta rəy</span><strong>' + (trustStats?.average_rating !== null && trustStats?.average_rating !== undefined ? Number(trustStats.average_rating).toFixed(2) + '/5' : '—') + '</strong></div><div><span>Rəy sayı</span><strong>' + Number(trustStats?.rated_orders || 0) + '</strong></div><div><span>Tarixli çatdırılma</span><strong>' + Number(trustStats?.dated_deliveries || 0) + '</strong></div><div><span>Vaxtında çatdırılma</span><strong>' + (trustStats?.on_time_rate !== null && trustStats?.on_time_rate !== undefined ? Number(trustStats.on_time_rate).toFixed(0) + '%' : '—') + '</strong></div><div><span>Vaxtında çatdırılan</span><strong>' + Number(trustStats?.on_time_deliveries || 0) + '</strong></div></div>' +
+      '<p class="muted seller-trust-explain">' + (hasScore ? 'Etibar balın müştəri rəylərinin 70%-i və vaxtında çatdırılmanın 30%-i əsasında hesablanır.' : 'Balın hesablanması üçün ən azı 5 tamamlanmış sifariş, 3 rəy və 3 tarixli çatdırılma lazımdır. Göstəricilər avtomatik yenilənir.') + '</p></section>';
+  }
   if (shop.status === "approved") {
     const { data: shopProductIds, error: idsError } = await supabase.from("products").select("id,name").eq("shop_id", shop.id);
     if (idsError) notify("Məhsul siyahısı statistikaya yüklənmədi: " + idsError.message);
@@ -823,6 +834,7 @@ async function showSellerCabinet() {
       ${shop.status === "pending" ? '<p class="seller-note">Mağazan administrator tərəfindən yoxlanılır. Təsdiqdən sonra məhsul əlavə edə biləcəksən.</p>' : ""}
       ${shop.status === "rejected" ? '<p class="seller-note">Mağaza müraciətin təsdiqlənməyib. Dəstək üçün bizimlə əlaqə saxla.</p>' : ""}
     </section>
+    ${sellerTrustHtml}
     ${sellerStatsHtml}
     <section class="seller-card"><h3>Mağazanın görünüşü</h3>
       <p class="muted">Loqo və örtük şəkli mağaza səhifəndə görünəcək. JPG, PNG, WEBP və GIF — maksimum 10 MB.</p>
