@@ -2089,13 +2089,11 @@ function openDiscoverPostViewer(items, startIndex = 0) {
   viewer.setAttribute("role", "dialog");
   viewer.setAttribute("aria-modal", "true");
   viewer.setAttribute("aria-label", "Paylaşım");
-  viewer.innerHTML = '<header class="discover-viewer-header"><button type="button" class="discover-viewer-back" aria-label="Geri">‹</button><strong>Paylaşım</strong><span class="discover-viewer-count"></span></header><main class="discover-viewer-scroll"><article class="discover-viewer-post"><div class="discover-viewer-author"><span class="discover-viewer-avatar"></span><span class="discover-viewer-author-meta"><strong></strong><small></small></span><button type="button" class="discover-viewer-more" aria-label="Daha çox">•••</button></div><div class="discover-viewer-media-wrap"><img class="discover-viewer-media" alt=""><button type="button" class="discover-viewer-prev" aria-label="Əvvəlki paylaşım">‹</button><button type="button" class="discover-viewer-next" aria-label="Növbəti paylaşım">›</button></div><div class="discover-viewer-dots"></div><div class="discover-viewer-actions"><div><button type="button" class="discover-viewer-like" aria-label="Bəyən">♡</button><button type="button" class="discover-viewer-comment" aria-label="Şərh yaz">♧</button><button type="button" class="discover-viewer-share" aria-label="Paylaş">➤</button></div><button type="button" class="discover-viewer-save" aria-label="Yadda saxla">♧</button></div><div class="discover-viewer-likes"></div><div class="discover-viewer-caption"></div><button type="button" class="discover-viewer-comments-link">Bütün şərhlərə bax</button><div class="discover-viewer-comments" hidden></div><form class="discover-viewer-comment-form"><input name="comment" maxlength="1000" placeholder="Şərh əlavə et..." required><button type="submit">Paylaş</button></form><small class="discover-viewer-date"></small></article></main>';
+  viewer.innerHTML = '<header class="discover-viewer-header"><button type="button" class="discover-viewer-back" aria-label="Geri">‹</button><strong>Paylaşım</strong><span class="discover-viewer-count"></span></header><main class="discover-viewer-scroll"><article class="discover-viewer-post"><div class="discover-viewer-author"><span class="discover-viewer-avatar"></span><span class="discover-viewer-author-meta"><strong></strong><small></small></span><button type="button" class="discover-viewer-more" aria-label="Daha çox">•••</button></div><div class="discover-viewer-media-wrap"><img class="discover-viewer-media" alt=""></div><div class="discover-viewer-dots"></div><div class="discover-viewer-actions"><div><button type="button" class="discover-viewer-like" aria-label="Bəyən">♡</button><button type="button" class="discover-viewer-comment" aria-label="Şərh yaz">♧</button><button type="button" class="discover-viewer-share" aria-label="Paylaş">➤</button></div><button type="button" class="discover-viewer-save" aria-label="Yadda saxla">♧</button></div><div class="discover-viewer-likes"></div><div class="discover-viewer-caption"></div><button type="button" class="discover-viewer-comments-link">Bütün şərhlərə bax</button><div class="discover-viewer-comments" hidden></div><form class="discover-viewer-comment-form"><input name="comment" maxlength="1000" placeholder="Şərh əlavə et..." required><button type="submit">Paylaş</button></form><small class="discover-viewer-date"></small></article></main>';
   document.body.appendChild(viewer);
   const scroll=viewer.querySelector(".discover-viewer-scroll");
   const img=viewer.querySelector(".discover-viewer-media");
   const back=viewer.querySelector(".discover-viewer-back");
-  const prev=viewer.querySelector(".discover-viewer-prev");
-  const next=viewer.querySelector(".discover-viewer-next");
   const like=viewer.querySelector(".discover-viewer-like");
   const save=viewer.querySelector(".discover-viewer-save");
   const comments=viewer.querySelector(".discover-viewer-comments");
@@ -2104,14 +2102,13 @@ function openDiscoverPostViewer(items, startIndex = 0) {
   let touchX=0,touchY=0;
   const close=()=>{viewer.remove();document.removeEventListener("keydown",onKey);};
   const move=direction=>{if(posts.length<2)return;current=(current+direction+posts.length)%posts.length;render();};
-  const onKey=event=>{if(event.key==="Escape")close();if(event.key==="ArrowLeft")move(-1);if(event.key==="ArrowRight")move(1);};
+  const onKey=event=>{if(event.key==="Escape")close();if(event.key==="ArrowUp")move(-1);if(event.key==="ArrowDown")move(1);};
   document.addEventListener("keydown",onKey);
   back.addEventListener("click",close);
   viewer.addEventListener("click",event=>{if(event.target===viewer)close();});
   const mediaWrap=viewer.querySelector(".discover-viewer-media-wrap");
   mediaWrap.addEventListener("touchstart",event=>{const t=event.changedTouches?.[0];if(t){touchX=t.clientX;touchY=t.clientY;}},{passive:true});
-  mediaWrap.addEventListener("touchend",event=>{const t=event.changedTouches?.[0];if(!t)return;const dx=t.clientX-touchX,dy=t.clientY-touchY;if(Math.abs(dx)>50&&Math.abs(dx)>Math.abs(dy)*1.25)move(dx<0?1:-1);},{passive:true});
-  prev.addEventListener("click",()=>move(-1));next.addEventListener("click",()=>move(1));
+  mediaWrap.addEventListener("touchend",event=>{const t=event.changedTouches?.[0];if(!t)return;const dx=t.clientX-touchX,dy=t.clientY-touchY;if(Math.abs(dy)>55&&Math.abs(dy)>Math.abs(dx)*1.15)move(dy<0?1:-1);},{passive:true});
   async function refreshEngagement(post) {
     const supabase=await supabasePromise;
     const [{count:likeCount},{count:commentCount},{data:{session}}]=await Promise.all([
@@ -2141,7 +2138,6 @@ function openDiscoverPostViewer(items, startIndex = 0) {
     viewer.querySelector(".discover-viewer-dots").innerHTML=posts.length>1?posts.slice(0,Math.min(posts.length,12)).map((_,i)=>'<span class="'+(i===current?"active":"")+'"></span>').join(""):"";
     viewer.querySelector(".discover-viewer-caption").innerHTML="<strong>"+escapeHtml(activePost.author)+"</strong> "+escapeHtml(activePost.caption.replace(/^DEMO • /,""));
     viewer.querySelector(".discover-viewer-date").textContent=new Date(activePost.createdAt).toLocaleDateString("az-AZ");
-    prev.hidden=posts.length<2;next.hidden=posts.length<2;
     comments.hidden=true;comments.innerHTML="";
     commentForm.dataset.postId=activePost.postId;
     scroll.scrollTop=0;
