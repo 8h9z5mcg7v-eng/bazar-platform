@@ -159,6 +159,66 @@ async function refreshUnreadCount(sessionOverride) {
 let messageRealtimeChannel = null;
 let messageRealtimeUserId = null;
 let activeConversationId = null;
+let conversationPresenceChannel = null;
+let conversationPresenceId = null;
+let conversationPresenceUserId = null;
+let conversationPresenceTypingTimer = null;
+
+async function stopConversationPresence() {
+  const supabase = await supabasePromise;
+  if (conversationPresenceTypingTimer) clearTimeout(conversationPresenceTypingTimer);
+  conversationPresenceTypingTimer = null;
+  const oldChannel = conversationPresenceChannel;
+  conversationPresenceChannel = null;
+  conversationPresenceId = null;
+  conversationPresenceUserId = null;
+  if (oldChannel) await supabase.removeChannel(oldChannel);
+}
+
+function renderConversationPresence(presences, otherId) {
+  const status = document.getElementById("chatPresenceStatus");
+  if (!status) return;
+  const remote = Object.values(presences || {}).flat().filter(item => item?.user_id === otherId);
+  const online = remote.length > 0;
+  status.textContent = remote.some(item => item.typing) ? "Yazır..." : online ? "Onlayndır" : "Hazırda aktiv deyil";
+  status.classList.toggle("is-online", online);
+  status.classList.toggle("is-typing", remote.some(item => item.typing));
+}
+
+async function startConversationPresence(supabase, conversationId, userId, otherId) {
+  if (conversationPresenceChannel && conversationPresenceId === conversationId && conversationPresenceUserId === userId) return conversationPresenceChannel;
+  await stopConversationPresence();
+  const channel = supabase.channel("bazar-presence:" + conversationId, {
+    config: { private: true, presence: { key: userId } }
+  });
+  conversationPresenceChannel = channel;
+  conversationPresenceId = conversationId;
+  conversationPresenceUserId = userId;
+  const updateStatus = () => renderConversationPresence(channel.presenceState(), otherId);
+  channel.on("presence", { event: "sync" }, updateStatus)
+    .on("presence", { event: "join" }, updateStatus)
+    .on("presence", { event: "leave" }, updateStatus)
+    .subscribe(async status => {
+      if (status === "SUBSCRIBED" && conversationPresenceChannel === channel) {
+        await channel.track({ user_id: userId, typing: false, online_at: new Date().toISOString() });
+        updateStatus();
+      }
+    });
+  return channel;
+}
+
+async function setConversationTyping(isTyping) {
+  if (!conversationPresenceChannel) return;
+  try {
+    await conversationPresenceChannel.track({
+      user_id: conversationPresenceUserId,
+      typing: Boolean(isTyping),
+      online_at: new Date().toISOString()
+    });
+  } catch (error) {
+    // Presence is supplementary; message sending must remain available if it fails.
+  }
+}
 
 async function setupMessageRealtime(session) {
   const supabase = await supabasePromise;
@@ -169,7 +229,7 @@ async function setupMessageRealtime(session) {
     messageRealtimeChannel = null;
   }
   messageRealtimeUserId = userId;
-  if (!userId) return;
+  if (!userId) { await stopConversationPresence(); return; }
   messageRealtimeChannel = supabase
     .channel("bazar-messages-" + userId)
     .on("postgres_changes", {
@@ -1671,6 +1731,7 @@ async function openDirectMessage(otherUserId) {
 }
 async function showMessages() {
   activeConversationId = null;
+  await stopConversationPresence();
   const supabase = await supabasePromise;
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) { openAuth("login"); return; }
@@ -1772,8 +1833,10 @@ async function showConversation(conversationId) {
   await refreshUnreadCount(session);
   const content=document.querySelector(".content");
   const name=person?.full_name||"BAZAR istifadəçisi";
-  content.innerHTML='<div class="messages-page"><div class="section-heading"><div><h2>'+escapeHtml(name)+'</h2><p class="muted">Şəxsi mesajlaşma</p></div><button class="text-btn" id="backMessages">← Mesajlar</button></div><div class="chat-box"><input id="chatSearch" class="chat-search" type="search" placeholder="Mesajlarda axtar..." aria-label="Mesajlarda axtar" /><div id="chatSearchCount" class="muted chat-search-count"></div><div class="chat-history" id="chatHistory"></div><form id="sendMessageForm" class="chat-compose"><div id="chatReplyPreview" class="chat-reply-preview" hidden></div><textarea name="body" rows="2" maxlength="1000" placeholder="Mesajını yaz..."></textarea><div class="chat-attachment-row"><label class="chat-attach-label" for="chatImage">Şəkil əlavə et</label><input id="chatImage" name="image" type="file" accept="image/jpeg,image/png,image/webp" /><span class="muted">JPG, PNG, WEBP · maksimum 5 MB</span></div><div class="chat-audio-row"><button class="outline-btn" type="button" id="chatRecordAudio">🎙 Səs yaz</button><span id="chatAudioStatus" class="muted">Mikrofon yalnız düyməyə basanda aktivləşir.</span><audio id="chatAudioPreview" controls hidden></audio><button class="text-btn" type="button" id="chatClearAudio" hidden>Sil</button></div><button class="primary-btn" type="submit">Göndər</button></form></div></div>';
+  content.innerHTML='<div class="messages-page"><div class="section-heading"><div><h2>'+escapeHtml(name)+'</h2><p class="muted chat-presence-status" id="chatPresenceStatus">Qoşulur...</p></div><button class="text-btn" id="backMessages">← Mesajlar</button></div><div class="chat-box"><input id="chatSearch" class="chat-search" type="search" placeholder="Mesajlarda axtar..." aria-label="Mesajlarda axtar" /><div id="chatSearchCount" class="muted chat-search-count"></div><div class="chat-history" id="chatHistory"></div><form id="sendMessageForm" class="chat-compose"><div id="chatReplyPreview" class="chat-reply-preview" hidden></div><textarea name="body" rows="2" maxlength="1000" placeholder="Mesajını yaz..."></textarea><div class="chat-attachment-row"><label class="chat-attach-label" for="chatImage">Şəkil əlavə et</label><input id="chatImage" name="image" type="file" accept="image/jpeg,image/png,image/webp" /><span class="muted">JPG, PNG, WEBP · maksimum 5 MB</span></div><div class="chat-audio-row"><button class="outline-btn" type="button" id="chatRecordAudio">🎙 Səs yaz</button><span id="chatAudioStatus" class="muted">Mikrofon yalnız düyməyə basanda aktivləşir.</span><audio id="chatAudioPreview" controls hidden></audio><button class="text-btn" type="button" id="chatClearAudio" hidden>Sil</button></div><button class="primary-btn" type="submit">Göndər</button></form></div></div>';
   document.getElementById("backMessages").addEventListener("click",showMessages);
+  const presenceChannel = await startConversationPresence(supabase, conversationId, session.user.id, otherId);
+  renderConversationPresence(presenceChannel.presenceState(), otherId);
   const history=document.getElementById("chatHistory");
   if(error) history.textContent="Mesajlar yüklənmədi: "+error.message;
   else if(!messages?.length) history.innerHTML='<p class="muted chat-empty">Söhbət başladı. İlk mesajı sən göndər.</p>';
@@ -1843,6 +1906,16 @@ async function showConversation(conversationId) {
     }
   });
   const messageInput = document.querySelector("#sendMessageForm textarea");
+  messageInput.addEventListener("input", () => {
+    setConversationTyping(true);
+    if (conversationPresenceTypingTimer) clearTimeout(conversationPresenceTypingTimer);
+    conversationPresenceTypingTimer = setTimeout(() => setConversationTyping(false), 2200);
+  });
+  messageInput.addEventListener("blur", () => {
+    if (conversationPresenceTypingTimer) clearTimeout(conversationPresenceTypingTimer);
+    conversationPresenceTypingTimer = null;
+    setConversationTyping(false);
+  });
   const recordButton = document.getElementById("chatRecordAudio");
   const audioStatus = document.getElementById("chatAudioStatus");
   const audioPreview = document.getElementById("chatAudioPreview");
@@ -1936,6 +2009,9 @@ async function showConversation(conversationId) {
     if(!body && !file && !recordedAudioBlob)return;
     button.disabled=true;
     button.textContent="Göndərilir...";
+    if (conversationPresenceTypingTimer) clearTimeout(conversationPresenceTypingTimer);
+    conversationPresenceTypingTimer = null;
+    await setConversationTyping(false);
     try {
       let messageBody=body;
       if(file){
