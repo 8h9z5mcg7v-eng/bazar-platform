@@ -2238,7 +2238,7 @@ function openDiscoverPostViewer(items, startIndex = 0) {
   viewer.setAttribute("role", "dialog");
   viewer.setAttribute("aria-modal", "true");
   viewer.setAttribute("aria-label", "Paylaşım");
-  viewer.innerHTML = '<header class="discover-viewer-header"><button type="button" class="discover-viewer-back" aria-label="Geri">‹</button><strong>Kəşf et</strong><span class="discover-viewer-count"></span></header><main class="discover-viewer-scroll"><article class="discover-viewer-post"><div class="discover-viewer-media-wrap"><div class="discover-image-loading" aria-label="Media yüklənir"></div><img class="discover-viewer-media" alt=""><video class="discover-viewer-video" playsinline loop muted hidden></video><button type="button" class="discover-video-sound" aria-label="Səsi aç" hidden>🔇</button></div><div class="discover-viewer-overlay"><div class="discover-viewer-author"><span class="discover-viewer-avatar"></span><span class="discover-viewer-author-meta"><strong></strong><small></small></span><button type="button" class="discover-viewer-more" aria-label="Daha çox">•••</button></div><div class="discover-viewer-caption"></div><div class="discover-viewer-likes"></div><div class="discover-viewer-actions"><div><button type="button" class="discover-viewer-like" aria-label="Bəyən">♡</button><span class="discover-action-label discover-like-label">Bəyən</span><button type="button" class="discover-viewer-comment" aria-label="Şərh yaz">♧</button><span class="discover-action-label discover-comment-count">Şərh</span><button type="button" class="discover-viewer-share" aria-label="Paylaş">➤</button><span class="discover-action-label">Paylaş</span></div><button type="button" class="discover-viewer-save" aria-label="Yadda saxla">♧</button></div><button type="button" class="discover-viewer-comments-link">Şərhlərə bax</button><div class="discover-viewer-comments" hidden></div><form class="discover-viewer-comment-form"><input name="comment" maxlength="1000" placeholder="Şərh əlavə et..." required><button type="submit">Paylaş</button></form><small class="discover-viewer-date"></small></div></article></main>';
+  viewer.innerHTML = '<header class="discover-viewer-header"><button type="button" class="discover-viewer-back" aria-label="Geri">‹</button><strong>Kəşf et</strong><span class="discover-viewer-count"></span></header><main class="discover-viewer-scroll"><article class="discover-viewer-post"><div class="discover-viewer-media-wrap"><div class="discover-image-loading" aria-label="Media yüklənir"></div><img class="discover-viewer-media" alt=""><video class="discover-viewer-video" playsinline loop muted hidden></video><button type="button" class="discover-video-sound" aria-label="Səsi aç" hidden>🔇</button></div><div class="discover-viewer-overlay"><div class="discover-viewer-author"><span class="discover-viewer-avatar"></span><span class="discover-viewer-author-meta"><strong></strong><small></small></span><button type="button" class="discover-viewer-more" aria-label="Daha çox">•••</button></div><div class="discover-viewer-caption"></div><div class="discover-viewer-likes"></div><div class="discover-viewer-actions"><div><button type="button" class="discover-viewer-like" aria-label="Bəyən">♡</button><span class="discover-action-label discover-like-label">Bəyən</span><button type="button" class="discover-viewer-comment" aria-label="Şərh yaz">♧</button><span class="discover-action-label discover-comment-count">Şərh</span><button type="button" class="discover-viewer-share" aria-label="Paylaş">➤</button><span class="discover-action-label">Paylaş</span></div><button type="button" class="discover-viewer-save" aria-label="Yadda saxla">♧</button></div><button type="button" class="discover-viewer-comments-link">Şərhlərə bax</button><div class="discover-comments-backdrop" hidden></div><section class="discover-comments-sheet" aria-label="Şərhlər" hidden><div class="discover-comments-grabber"></div><header class="discover-comments-sheet-head"><strong>Şərhlər</strong><button type="button" class="discover-comments-close" aria-label="Bağla">×</button></header><div class="discover-viewer-comments"></div><form class="discover-viewer-comment-form"><span class="discover-comment-user-avatar">☺</span><input name="comment" maxlength="1000" placeholder="Şərh əlavə et..." required><button type="submit">Paylaş</button></form></section><small class="discover-viewer-date"></small></div></article></main>';
   document.body.appendChild(viewer);
   const scroll=viewer.querySelector(".discover-viewer-scroll");
   const img=viewer.querySelector(".discover-viewer-media");
@@ -2325,7 +2325,7 @@ function openDiscoverPostViewer(items, startIndex = 0) {
     viewer.querySelector(".discover-viewer-count").textContent=(current+1)+" / "+posts.length;
     viewer.querySelector(".discover-viewer-caption").innerHTML="<strong>"+escapeHtml(activePost.author)+"</strong> "+escapeHtml(activePost.caption.replace(/^DEMO • /,""));
     viewer.querySelector(".discover-viewer-date").textContent=new Date(activePost.createdAt).toLocaleDateString("az-AZ");
-    comments.hidden=true;comments.innerHTML="";
+    closeComments();comments.innerHTML="";
     commentForm.dataset.postId=activePost.postId;
     scroll.scrollTop=0;
     preloadNearbyImages();
@@ -2351,11 +2351,14 @@ function openDiscoverPostViewer(items, startIndex = 0) {
     save.disabled=false;
     if(result.error)notify("Yadda saxlamaq olmadı: "+result.error.message);else await refreshEngagement(activePost);
   });
-  viewer.querySelector(".discover-viewer-comment").addEventListener("click",async()=>{comments.hidden=false;comments.id="comments-"+activePost.postId;await loadPostComments(activePost.postId);comments.scrollIntoView({behavior:"smooth",block:"nearest"});commentForm.elements.comment.focus();});
-  viewer.querySelector(".discover-viewer-comments-link").addEventListener("click",async()=>{
-    comments.hidden=!comments.hidden;
-    if(!comments.hidden){comments.id="comments-"+activePost.postId;await loadPostComments(activePost.postId);}
-  });
+  const commentsSheet=viewer.querySelector(".discover-comments-sheet");
+  const commentsBackdrop=viewer.querySelector(".discover-comments-backdrop");
+  const closeComments=()=>{commentsSheet.hidden=true;commentsBackdrop.hidden=true;};
+  const openComments=async()=>{commentsSheet.hidden=false;commentsBackdrop.hidden=false;comments.id="comments-"+activePost.postId;await loadPostComments(activePost.postId);commentForm.elements.comment.focus();};
+  viewer.querySelector(".discover-comments-close").addEventListener("click",closeComments);
+  commentsBackdrop.addEventListener("click",closeComments);
+  viewer.querySelector(".discover-viewer-comment").addEventListener("click",openComments);
+  viewer.querySelector(".discover-viewer-comments-link").addEventListener("click",openComments);
   commentForm.addEventListener("submit",async event=>{
     event.preventDefault();
     const supabase=await supabasePromise;
@@ -2365,7 +2368,7 @@ function openDiscoverPostViewer(items, startIndex = 0) {
     const button=commentForm.querySelector("button");button.disabled=true;
     const {error}=await supabase.from("comments").insert({post_id:activePost.postId,user_id:session.user.id,body});
     button.disabled=false;
-    if(error)notify("Şərh göndərilmədi: "+error.message);else{commentForm.elements.comment.value="";comments.hidden=false;comments.id="comments-"+activePost.postId;await loadPostComments(activePost.postId);await refreshEngagement(activePost);}
+    if(error)notify("Şərh göndərilmədi: "+error.message);else{commentForm.elements.comment.value="";await openComments();await refreshEngagement(activePost);}
   });
   viewer.querySelector(".discover-viewer-share").addEventListener("click",async()=>{
     const url=window.location.origin+window.location.pathname+"?paylasim="+encodeURIComponent(activePost.postId);
