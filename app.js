@@ -1025,11 +1025,11 @@ async function showOrders(focusOrderId = null) {
     }
   }
   const buyerMarkup = (buyerOrders || []).length ? (buyerOrders || []).map(order =>
-    '<article class="order-card" data-order-card="' + escapeAttr(order.id) + '"><div class="order-card-main"><div><strong>' + escapeHtml(order.products?.name || "Məhsul") + '</strong><small>' + escapeHtml(order.products?.shops?.name || "BAZAR mağazası") + ' · ' + new Date(order.created_at).toLocaleDateString("az-AZ") + '</small></div><span class="order-status">' + escapeHtml(({pending:"Gözləyir",confirmed:"Təsdiqləndi",shipped:"Göndərildi",completed:"Tamamlandı",cancelled:"Ləğv edildi"}[order.status] || order.status)) + '</span></div><div class="order-card-bottom"><span>' + order.quantity + ' ədəd</span><strong>' + Number(order.total).toFixed(2) + ' AZN</strong></div><p class="order-delivery-info">Çatdırılma: ' + escapeHtml(order.recipient_name) + ' · ' + escapeHtml(order.recipient_phone) + '<br>' + escapeHtml(order.delivery_city) + ', ' + escapeHtml(order.delivery_address) + (order.delivery_note ? '<br>Qeyd: ' + escapeHtml(order.delivery_note) : '') + '</p></article>'
+    '<article class="order-card" data-order-card="' + escapeAttr(order.id) + '"><div class="order-card-main"><div><strong>' + escapeHtml(order.products?.name || "Məhsul") + '</strong><small>' + escapeHtml(order.products?.shops?.name || "BAZAR mağazası") + ' · ' + new Date(order.created_at).toLocaleDateString("az-AZ") + '</small></div><span class="order-status">' + escapeHtml(({pending:"Gözləyir",confirmed:"Təsdiqləndi",shipped:"Göndərildi",completed:"Tamamlandı",cancelled:"Ləğv edildi"}[order.status] || order.status)) + '</span></div><div class="order-card-bottom"><span>' + order.quantity + ' ədəd</span><strong>' + Number(order.total).toFixed(2) + ' AZN</strong></div><p class="order-delivery-info">Çatdırılma: ' + escapeHtml(order.recipient_name) + ' · ' + escapeHtml(order.recipient_phone) + '<br>' + escapeHtml(order.delivery_city) + ', ' + escapeHtml(order.delivery_address) + (order.delivery_note ? '<br>Qeyd: ' + escapeHtml(order.delivery_note) : '') + '</p>' + (order.status === "shipped" ? '<button class="primary-btn" data-confirm-received="' + escapeAttr(order.id) + '">Məhsulu təhvil aldım</button>' : '') + '</article>'
   ).join("") : '<div class="empty-card"><h3>Hələ sifarişin yoxdur</h3><p>Mağazalar bölməsindən məhsul seçib sifariş verə bilərsən.</p></div>';
 
   const sellerMarkup = sellerOrders.length ? sellerOrders.map(order => {
-    const nextStatuses = {pending:["confirmed","cancelled"],confirmed:["shipped","cancelled"],shipped:["completed"],completed:[],cancelled:[]};
+    const nextStatuses = {pending:["confirmed","cancelled"],confirmed:["shipped","cancelled"],shipped:[],completed:[],cancelled:[]};
     const options = [order.status, ...(nextStatuses[order.status] || [])].map(status =>
       '<option value="' + status + '"' + (order.status === status ? " selected" : "") + '>' +
       ({pending:"Yeni",confirmed:"Təsdiqləndi",shipped:"Göndərildi",completed:"Tamamlandı",cancelled:"Ləğv edildi"}[status]) + '</option>'
@@ -1053,6 +1053,20 @@ async function showOrders(focusOrderId = null) {
     select.disabled = false;
     if (error) { notify("Status dəyişdirilmədi: " + error.message); select.value = oldValue; }
     else { select.dataset.previous = select.value; notify("Sifariş statusu yeniləndi."); }
+  }));
+  document.querySelectorAll("[data-confirm-received]").forEach(button => button.addEventListener("click", async () => {
+    if (!confirm("Məhsulu təhvil aldığını təsdiqləyirsən? Bu təsdiqdən sonra sifariş tamamlanacaq.")) return;
+    button.disabled = true;
+    button.textContent = "Təsdiqlənir...";
+    const { error } = await supabase.rpc("confirm_bazar_order_received", {p_order_id: button.dataset.confirmReceived});
+    if (error) {
+      button.disabled = false;
+      button.textContent = "Məhsulu təhvil aldım";
+      notify("Təhvil təsdiqlənmədi: " + error.message);
+      return;
+    }
+    notify("Sifariş tamamlandı. Təşəkkür edirik!");
+    await showOrders(button.dataset.confirmReceived);
   }));
 }
 
