@@ -584,3 +584,67 @@
 
 /* Prevent demo-content flash while the real home feed loads */
 .feed-loading{min-height:180px;display:grid;place-items:center;padding:28px;border:1px solid #edf0f3;border-radius:16px;background:#fff;color:#7b8794;font-size:13px}
+
+
+/* BAZAR Instagram-inspired home feed */
+.layout{grid-template-columns:210px minmax(0,640px) 250px;gap:24px;max-width:1260px}
+.content{min-width:0;max-width:640px;width:100%;margin:0 auto}
+.home-section-title,.home-hero,.home-shortcuts{display:none!important}
+.stories{display:flex;gap:18px;margin:0 0 18px;padding:14px 10px;border:0;border-bottom:1px solid #eceff2;border-radius:0;background:transparent;scrollbar-width:none}
+.stories::-webkit-scrollbar{display:none}
+.story{min-width:62px;gap:6px;color:#343b45;font-size:10px}
+.story-circle{width:58px;height:58px;border-radius:50%;padding:3px;border:2px solid #e75b78;background-clip:padding-box;box-shadow:inset 0 0 0 2px #fff;font-size:22px}
+.home-feed-heading{margin:0;padding:8px 2px 12px;border-bottom:1px solid #edf0f2}
+.home-feed-heading h2{font-size:16px;font-weight:750;margin:0}
+.home-feed-heading .eyebrow,.home-feed-heading p{display:none}
+.feed{gap:20px}
+.feed-mode-tabs{margin:0 0 4px;border:0;border-bottom:1px solid #e9edf0;border-radius:0;background:transparent;padding:0;gap:0}
+.feed-mode-tabs button{border-radius:0;padding:12px 8px;border-bottom:2px solid transparent}
+.feed-mode-tabs button.active{background:transparent;color:#202833;box-shadow:none;border-bottom-color:#202833}
+.live-post{overflow:hidden;padding:0 0 16px;border:0;border-bottom:1px solid #e9edf0;border-radius:0;background:transparent}
+.live-post .post-head{padding:5px 2px 10px;margin:0;gap:10px}
+.live-post .avatar{width:38px;height:38px;border-radius:50%;padding:2px;background:linear-gradient(135deg,#f6a34b,#e44b79,#8656d8);color:#fff;position:relative;isolation:isolate;font-size:14px}
+.live-post .avatar:before{content:"";position:absolute;inset:2px;border:2px solid #fff;border-radius:50%;background:#f16b3a;z-index:-1}
+.live-post .post-head strong{font-size:12px;color:#202833}
+.live-post .post-head small{font-size:10px;color:#8a929d}
+.live-post .post-media{display:block;width:100%;aspect-ratio:4/5;max-height:680px;object-fit:cover;background:#f1f2f4;border-radius:2px}
+.live-post video.post-media{height:auto}
+.live-post .post-actions{display:flex;align-items:center;gap:15px;padding:9px 2px 3px;border:0}
+.live-post .post-actions button{padding:0;border:0;background:transparent;color:#27313d;font-size:24px;line-height:1.2}
+.live-post .post-actions .like-btn.liked{color:#ed4564}
+.live-post .post-actions .post-like-count{font-size:11px;font-weight:750;color:#28323e;margin-left:-8px}
+.live-post .post-actions .save-post-btn{margin-left:auto;font-size:22px;color:#27313d}
+.live-post .post-actions .save-post-btn.saved{color:#e66b3e;background:transparent}
+.live-post .live-caption{padding:0 2px;margin:5px 0 7px;font-size:12px;line-height:1.55;color:#4d5865}
+.live-post .live-caption strong{color:#202833;margin-right:4px}
+.live-post .comment-area{padding:10px 2px 0;border:0}
+.home-picks-section{margin:24px 0 28px;padding-top:15px;border-top:1px solid #e9edf0}
+.home-picks-heading h2{font-size:16px}
+@media(max-width:900px){.layout{grid-template-columns:190px minmax(0,640px);max-width:900px}.rightbar{display:none}}
+@media(max-width:650px){
+ body{background:#fff;padding-bottom:78px}
+ .topbar{position:sticky;top:0;z-index:25;height:56px;padding:0 13px;background:#fff;border-bottom:1px solid #eceff2;box-shadow:none}
+ .brand{font-size:24px;letter-spacing:-1.2px}
+ .search{display:none}
+ .top-actions{margin-left:auto;gap:10px}
+ .icon-btn{display:inline-flex;width:32px;height:34px;align-items:center;justify-content:center;font-size:21px;border:0;background:transparent;color:#202833}
+ .login-btn{padding:8px 10px;font-size:10px}
+ .layout{display:block;margin:0 auto;padding:0;width:100%}
+ .content{width:100%;max-width:600px;margin:0 auto;padding:0 0 16px}
+ .stories{gap:15px;margin:0;padding:12px 13px 13px;border-bottom:1px solid #eceff2}
+ .story{min-width:58px}
+ .story-circle{width:57px;height:57px}
+ .home-feed-heading{padding:12px 14px 10px;border:0}
+ .feed{gap:14px}
+ .feed-mode-tabs{margin:0 12px 3px}
+ .live-post{padding:0 0 12px;margin:0 0 2px;border-bottom:7px solid #f7f8fa}
+ .live-post .post-head{padding:7px 13px 9px}
+ .live-post .post-media{width:100%;aspect-ratio:4/5;max-height:none;object-fit:cover;border-radius:0}
+ .live-post .post-actions{padding:9px 13px 2px;gap:15px}
+ .live-post .live-caption{padding:0 13px;margin:5px 0 8px}
+ .live-post .comment-area{padding:9px 13px 0}
+ .home-picks-section{margin:20px 13px 25px;padding-top:17px}
+ .home-picks{grid-template-columns:repeat(2,minmax(0,1fr))}
+ .feed-loading{min-height:140px;border:0;border-radius:0}
+ .empty-card{margin:0 13px;border-radius:12px}
+}
