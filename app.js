@@ -2133,7 +2133,7 @@ async function showPublicProfile(profileId) {
     <div class="own-profile-topbar"><button type="button" id="publicProfileBack" aria-label="Geri">‹</button><strong>@${escapeHtml(profile.username||"istifadəçi")}</strong><button type="button" id="publicProfileMore" aria-label="Profil menyusu">•••</button></div>
     <section class="profile-card own-profile-card">
       <div class="own-profile-main">
-        <div class="profile-avatar own-profile-avatar">${profile.avatar_url?`<img src="${escapeAttr(profile.avatar_url)}" alt="Profil şəkli">`:escapeHtml(name.trim().charAt(0).toUpperCase()||"B")}</div>
+        <div class="profile-avatar own-profile-avatar">${profile.avatar_url?`<img src="${escapeAttr(profile.avatar_url)}" alt="Profil şəkli" loading="eager" decoding="async" fetchpriority="high">`:escapeHtml(name.trim().charAt(0).toUpperCase()||"B")}</div>
         <div class="profile-summary"><h2>${escapeHtml(name)}</h2><div class="profile-stats own-profile-stats">
           <span><strong>${publicPostCount ?? posts?.length ?? 0}</strong> paylaşım</span>
           <button type="button" class="profile-stat-link" data-public-follow-list="followers"><strong>${followerCount||0}</strong> izləyici</button>
@@ -3024,7 +3024,7 @@ async function showProfile() {
       <div class="own-profile-topbar"><button type="button" id="profileCreatePost" aria-label="Yeni paylaşım">＋</button><strong>@${escapeHtml(profile.username || "istifadəçi")}</strong><button type="button" id="profileMenu" aria-label="Profil menyusu">☰</button></div>
       <section class="profile-card own-profile-card">
         <div class="own-profile-main">
-          <label class="profile-avatar own-profile-avatar" for="profileAvatarInput">${profile.avatar_url?`<img src="${escapeAttr(profile.avatar_url)}" alt="Profil şəkli">`:(profile.full_name || user.email || "B").trim().charAt(0).toUpperCase()}<input id="profileAvatarInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden></label>
+          <label class="profile-avatar own-profile-avatar" for="profileAvatarInput">${profile.avatar_url?`<img src="${escapeAttr(profile.avatar_url)}" alt="Profil şəkli" loading="eager" decoding="async" fetchpriority="high">`:(profile.full_name || user.email || "B").trim().charAt(0).toUpperCase()}<input id="profileAvatarInput" type="file" accept="image/jpeg,image/png,image/webp,image/gif" hidden></label>
           <div class="profile-summary"><h2>${escapeHtml(profile.full_name || "Adını əlavə et")}</h2><div class="profile-stats own-profile-stats">
             <span><strong>${myPostsCount ?? ownPosts.length}</strong> paylaşım</span>
             <button type="button" class="profile-stat-link" data-own-follow-list="followers"><strong>${myFollowers||0}</strong> izləyici</button>
