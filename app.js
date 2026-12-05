@@ -370,7 +370,7 @@ async function showNotifications(append=false){
  const content=document.querySelector(".content");
  if(!append){notificationHistoryOffset=0;notificationHistoryRows=[];}
  content.innerHTML='<div class="notifications-page"><div class="section-heading"><div><h2>Bildirişlər</h2><p class="muted">Mesajlar, sifarişlər və sosial yeniliklər</p></div><button class="text-btn" id="notificationsBack">← Ana səhifə</button></div><div class="notifications-toolbar"><span>Son yeniliklər</span><button class="text-btn" id="markAllNotifications">Hamısını oxunmuş et</button></div><div id="notificationsList"><div class="empty-card"><p>Bildirişlər yüklənir...</p></div></div></div>';
- document.getElementById("notificationsBack").addEventListener("click",()=>location.reload());
+ document.getElementById("notificationsBack").addEventListener("click",()=>showHome());
  document.getElementById("markAllNotifications").addEventListener("click",async e=>{
   const b=e.currentTarget;b.disabled=true;
   const {error}=await supabase.from("notifications").update({read_at:new Date().toISOString()}).eq("recipient_id",session.user.id).is("read_at",null);
@@ -755,7 +755,7 @@ async function showCreatePost() {
     const {error}=await supabase.from("posts").insert({author_id:session.user.id,caption:caption||null,media_url:media_url||null});
     button.disabled=false;button.textContent="Paylaş";
     if(error) message.textContent="Paylaşım alınmadı: "+error.message;
-    else {notify("Paylaşım lentə əlavə edildi.");location.reload();}
+    else {notify("Paylaşım lentə əlavə edildi.");showHome();}
   });
 }
 async function showSellerCabinet() {
@@ -777,7 +777,7 @@ async function showSellerCabinet() {
         <label>Mağaza haqqında<textarea id="shopDescription" rows="4" maxlength="500" placeholder="Mağazanda nə satırsan?"></textarea></label>
         <button class="primary-btn" id="createShop" type="submit">Mağaza üçün müraciət et</button><p id="shopMessage" class="profile-message" role="status"></p>
       </form></section></div>`;
-    document.getElementById("sellerBack").addEventListener("click", () => location.reload());
+    document.getElementById("sellerBack").addEventListener("click", () => showHome());
   const sellerStatsRange = document.getElementById("sellerStatsRange");
   if (sellerStatsRange) sellerStatsRange.addEventListener("change", () => { document.getElementById("sellerStatsContent").innerHTML = renderSellerStats(sellerStatsRange.value); });
     document.getElementById("shopForm").addEventListener("submit", async event => {
@@ -2993,11 +2993,31 @@ async function showSavedPosts() {
 function escapeHtml(value) { return String(value).replace(/[&<>"']/g, ch => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[ch])); }
 function escapeAttr(value) { return escapeHtml(value); }
 
-document.querySelectorAll("[data-view]").forEach(item => item.addEventListener("click", event => {
+let homeContentTemplate = document.querySelector(".content")?.innerHTML || "";
+let activeView = "feed";
+function updateNavigationState(view) {
+  activeView = view;
+  document.querySelectorAll(".bottom-nav-item[data-view], .side-link[data-view]").forEach(button => {
+    button.classList.toggle("active", button.dataset.view === view);
+  });
+}
+function showHome() {
+  const content = document.querySelector(".content");
+  if (!content) return;
+  content.innerHTML = homeContentTemplate;
+  updateNavigationState("feed");
+  bindHomeActions();
+  renderSocialFeed().catch(error => notify("Lent yüklənmədi: " + error.message));
+  renderHomeHighlights();
+  window.scrollTo({ top: 0, behavior: "auto" });
+}
+document.addEventListener("click", event => {
+  const item = event.target.closest("[data-view]");
+  if (!item) return;
   event.preventDefault();
   const view = item.dataset.view;
-  document.querySelectorAll(".bottom-nav-item[data-view]").forEach(button => button.classList.toggle("active", button.dataset.view === view));
-  if (view === "feed") { window.location.reload(); return; }
+  updateNavigationState(view);
+  if (view === "feed") { showHome(); return; }
   if (view === "profile") { showProfile().catch(error => notify(error.message)); return; }
   if (view === "saved") { showSavedPosts().catch(error => notify(error.message)); return; }
   if (view === "discover") { showDiscover().catch(error => notify(error.message)); return; }
@@ -3008,9 +3028,8 @@ document.querySelectorAll("[data-view]").forEach(item => item.addEventListener("
   if (view === "market") { showMarket().catch(error => notify(error.message)); return; }
   if (view === "orders") { showOrders().catch(error => notify(error.message)); return; }
   if (view === "cart") { showCart().catch(error => notify(error.message)); return; }
-  const labels = { feed:"Ana səhifə", discover:"Kəşf et", market:"Mağazalar", saved:"Yadda saxlanılanlar" };
-  notify((labels[view] || "Bölmə") + " — növbəti mərhələdə aktivləşdiriləcək.");
-}));
+  notify("Bu bölmə hazırda aktiv deyil.");
+});;
 document.getElementById("messagesBell").addEventListener("click", () => showMessages().catch(error=>notify(error.message)));
 document.getElementById("notificationsBell").addEventListener("click", () => showNotifications().catch(error=>notify(error.message)));
 document.getElementById("mobileShareButton").addEventListener("click", () => showCreatePost().catch(error=>notify(error.message)));
@@ -3026,7 +3045,6 @@ document.getElementById("loginButton").addEventListener("click", async () => {
     }
   } else openAuth("login");
 });
-document.getElementById("shareButton").addEventListener("click", () => showCreatePost().catch(error=>notify(error.message)));
 const openSellerEntry = async () => {
   const supabase = await supabasePromise;
   const { data, error } = await supabase.auth.getSession();
@@ -3034,10 +3052,14 @@ const openSellerEntry = async () => {
   if (!data.session) openAuth("signup");
   else showSellerCabinet().catch(error => notify(error.message));
 };
-document.querySelectorAll("#storeButton, #storeButtonSidebar").forEach(button => {
-  button.addEventListener("click", openSellerEntry);
-});
-document.getElementById("refreshButton").addEventListener("click", () => renderSocialFeed().then(()=>notify("Lent yeniləndi.")));
+function bindHomeActions() {
+  document.getElementById("shareButton")?.addEventListener("click", () => showCreatePost().catch(error => notify(error.message)));
+  document.getElementById("refreshButton")?.addEventListener("click", () => renderSocialFeed().then(()=>notify("Lent yeniləndi.")));
+  document.querySelectorAll("#storeButton, #storeButtonSidebar").forEach(button => {
+    button.addEventListener("click", openSellerEntry);
+  });
+}
+bindHomeActions();
 
 
 document.getElementById("searchInput").addEventListener("keydown", async event => {
