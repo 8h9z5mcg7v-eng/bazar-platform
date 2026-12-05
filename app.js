@@ -1767,6 +1767,8 @@ async function openDirectMessage(otherUserId) {
   const { data: { session } } = await supabase.auth.getSession();
   if (!session) { openAuth("login"); return; }
   if (!otherUserId || otherUserId === session.user.id) return;
+  const {data:ownBlock}=await supabase.from("user_blocks").select("blocked_id").eq("blocker_id",session.user.id).eq("blocked_id",otherUserId).maybeSingle();
+  if(ownBlock){notify("Bu istifadəçini bloklamısan. Mesaj yazmaq üçün əvvəlcə blokdan çıxar.");return;}
   const [userOne, userTwo] = [session.user.id, otherUserId].sort();
   let { data: conversation, error } = await supabase.from("conversations")
     .select("id").eq("user_one_id", userOne).eq("user_two_id", userTwo).maybeSingle();
