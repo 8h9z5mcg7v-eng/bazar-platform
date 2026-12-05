@@ -114,7 +114,7 @@ async function renderHomeHighlights() {
     const shopMap = Object.fromEntries((shops || []).map(shop => [shop.id, shop]));
     target.innerHTML = products.map(product => {
       const shop = shopMap[product.shop_id];
-      const image = product.image_url && /^https?:\\/\\//i.test(product.image_url)
+      const image = product.image_url && /^https?:\/\//i.test(product.image_url)
         ? '<img src="' + escapeAttr(product.image_url) + '" alt="' + escapeAttr(product.name) + '" loading="lazy">'
         : '<span class="home-product-placeholder">BAZAR</span>';
       return '<button type="button" class="home-product-card" data-home-shop="' + escapeAttr(product.shop_id) + '"><span class="home-product-image">' + image + '</span><span class="home-product-info"><small>' + escapeHtml(shop?.name || "BAZAR mağazası") + '</small><strong>' + escapeHtml(product.name) + '</strong><b>' + Number(product.price).toFixed(2) + ' AZN</b></span></button>';
