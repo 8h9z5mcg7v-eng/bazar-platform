@@ -163,11 +163,14 @@ let conversationPresenceChannel = null;
 let conversationPresenceId = null;
 let conversationPresenceUserId = null;
 let conversationPresenceTypingTimer = null;
+let conversationPresenceObserver = null;
 
 async function stopConversationPresence() {
   const supabase = await supabasePromise;
   if (conversationPresenceTypingTimer) clearTimeout(conversationPresenceTypingTimer);
   conversationPresenceTypingTimer = null;
+  if (conversationPresenceObserver) conversationPresenceObserver.disconnect();
+  conversationPresenceObserver = null;
   const oldChannel = conversationPresenceChannel;
   conversationPresenceChannel = null;
   conversationPresenceId = null;
@@ -194,6 +197,16 @@ async function startConversationPresence(supabase, conversationId, userId, other
   conversationPresenceChannel = channel;
   conversationPresenceId = conversationId;
   conversationPresenceUserId = userId;
+  const contentRoot = document.querySelector(".content");
+  if (contentRoot && typeof MutationObserver !== "undefined") {
+    conversationPresenceObserver = new MutationObserver(() => {
+      if (!document.querySelector(".chat-box")) {
+        activeConversationId = null;
+        stopConversationPresence();
+      }
+    });
+    conversationPresenceObserver.observe(contentRoot, { childList: true, subtree: true });
+  }
   const updateStatus = () => renderConversationPresence(channel.presenceState(), otherId);
   channel.on("presence", { event: "sync" }, updateStatus)
     .on("presence", { event: "join" }, updateStatus)
