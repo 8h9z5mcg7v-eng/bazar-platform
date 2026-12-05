@@ -2646,44 +2646,21 @@ async function showDiscover(focusPersonId = null, append = false) {
     content.querySelector(".discover-page").append(more);
   }
 }
-let bazarDiscoverFrame = null;
-let bazarDiscoverOverlay = null;
-function ensureDiscoverOverlay() {
-  if (bazarDiscoverOverlay) return;
-  const style = document.createElement("style");
-  style.id = "bazar-discover-overlay-style";
-  style.textContent = `
-    #bazarDiscoverOverlay{position:fixed;inset:0;z-index:99998;background:rgba(7,10,16,.72);display:flex;align-items:stretch;justify-content:center;opacity:0;visibility:hidden;transition:opacity .18s ease,visibility .18s ease}
-    #bazarDiscoverOverlay.open{opacity:1;visibility:visible}
-    #bazarDiscoverOverlay .bazar-discover-frame{width:100%;height:100%;border:0;background:#0b0e14}
-    #bazarDiscoverOverlay .bazar-discover-close{position:absolute;z-index:2;top:calc(env(safe-area-inset-top,0px) + 10px);right:calc(env(safe-area-inset-right,0px) + 10px);width:38px;height:38px;border:1px solid #343944;border-radius:50%;background:rgba(22,26,34,.94);color:#fff;font-size:25px;line-height:1;cursor:pointer;box-shadow:0 3px 14px #0008}
-    body.bazar-discover-open{overflow:hidden}
-  `;
-  document.head.appendChild(style);
-  bazarDiscoverOverlay = document.createElement("div");
-  bazarDiscoverOverlay.id = "bazarDiscoverOverlay";
-  const close = document.createElement("button");
-  close.className = "bazar-discover-close";
-  close.type = "button";
-  close.setAttribute("aria-label", "BAZAR-a qayıt");
-  close.textContent = "×";
-  close.addEventListener("click", closeDiscoverOverlay);
-  bazarDiscoverFrame = document.createElement("iframe");
-  bazarDiscoverFrame.className = "bazar-discover-frame";
-  bazarDiscoverFrame.title = "BAZAR Kəşf et";
-  bazarDiscoverFrame.src = "kesfet.html?embed=1";
-  bazarDiscoverOverlay.append(close, bazarDiscoverFrame);
-  document.body.appendChild(bazarDiscoverOverlay);
-}
 function openDiscoverOverlay() {
-  ensureDiscoverOverlay();
-  document.body.classList.add("bazar-discover-open");
-  bazarDiscoverOverlay.classList.add("open");
-}
-function closeDiscoverOverlay() {
-  if (!bazarDiscoverOverlay) return;
-  bazarDiscoverOverlay.classList.remove("open");
-  document.body.classList.remove("bazar-discover-open");
+  const content = document.querySelector(".content");
+  if (!content) return;
+  const styleId = "bazar-discover-page-style";
+  if (!document.getElementById(styleId)) {
+    const style = document.createElement("style");
+    style.id = styleId;
+    style.textContent = `
+      #bazarDiscoverPage{display:block;width:100%;height:calc(100dvh - 112px);min-height:500px;border:0;border-radius:14px;background:#0b0e14}
+      @media(max-width:650px){#bazarDiscoverPage{height:calc(100dvh - 145px);min-height:360px;border-radius:12px}}
+    `;
+    document.head.appendChild(style);
+  }
+  content.innerHTML = '<iframe id="bazarDiscoverPage" title="BAZAR Kəşf et" src="kesfet.html?embed=1"></iframe>';
+  window.scrollTo({ top: 0, behavior: "auto" });
 }
 let bazarMessengerFrame = null;
 let bazarMessengerOverlay = null;
