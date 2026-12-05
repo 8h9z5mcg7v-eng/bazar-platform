@@ -1375,7 +1375,7 @@ async function showDiscover(focusPersonId = null) {
   const content = document.querySelector(".content");
   const currentId = session?.user?.id || null;
   const { data: people, error } = await supabase.from("profiles")
-    .select("id,full_name,username,bio,role").order("created_at",{ascending:false}).limit(80);
+    .select("id,full_name,username,bio").order("full_name",{ascending:true}).limit(80);
   if(error){notify("İstifadəçiləri yükləmək olmadı: "+error.message);return;}
   const users=(people||[]).filter(p=>p.id!==currentId);
   let following=new Set();
