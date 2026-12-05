@@ -356,3 +356,21 @@
 .buyer-delivery-progress.is-cancelled strong{color:#a83c2c;font-size:12px}
 .buyer-delivery-progress.is-cancelled p{margin:5px 0 0;color:#80645e;font-size:11px}
 @media(max-width:520px){.buyer-delivery-progress{padding:10px}.buyer-progress-step small{font-size:8px}.buyer-progress-meta{align-items:flex-start;flex-direction:column}}
+
+
+/* Order delivery issue reporting */
+.order-issue-details,.order-issue-panel{margin-top:14px;padding:14px;border:1px solid var(--border-color,#e5e7eb);border-radius:14px;background:var(--card-bg,#fff)}
+.order-issue-details summary{cursor:pointer;font-weight:700;color:var(--text-color,#222);padding:2px}
+.order-issue-form,.order-issue-reply-form{display:grid;gap:10px;margin-top:12px}
+.order-issue-form label,.order-issue-reply-form label{display:grid;gap:6px;font-size:13px;font-weight:600}
+.order-issue-form select,.order-issue-form textarea,.order-issue-reply-form textarea{width:100%;min-width:0;padding:10px 12px;border:1px solid var(--border-color,#d8dce3);border-radius:10px;background:var(--input-bg,#fff);color:inherit;font:inherit}
+.order-issue-heading{display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.order-issue-status{display:inline-flex;padding:4px 9px;border-radius:20px;background:#f1f5f9;color:#334155;font-size:12px;font-weight:700}
+.order-issue-status.status-responded{background:#eff6ff;color:#1d4ed8}
+.order-issue-status.status-resolved{background:#ecfdf5;color:#047857}
+.order-issue-status.status-rejected{background:#fff1f2;color:#be123c}
+.order-issue-panel p{margin:8px 0;overflow-wrap:anywhere}
+.order-issue-panel>small{display:block;color:var(--muted,#64748b);margin-top:8px}
+.order-issue-reply{margin-top:10px;padding:10px;border-radius:10px;background:rgba(100,116,139,.08)}
+.order-issue-reply p{margin-bottom:0}
+@media(max-width:600px){.order-issue-details,.order-issue-panel{padding:12px}.order-issue-heading{align-items:flex-start}}
