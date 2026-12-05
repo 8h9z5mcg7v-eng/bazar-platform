@@ -2427,6 +2427,59 @@ async function showDiscover(focusPersonId = null, append = false) {
       });
     };
     bindDiscoverResultClicks();
+    let remoteSearchOffset = 0, remoteSearchHasMore = false, remoteSearchLoading = false, remoteSearchTerm = "";
+    const renderRemoteSearchPosts = async (posts, requestId) => {
+      const knownPostIds = new Set([...discoverPostRows.map(post => post.id), ...discoverSearchPostIds]);
+      const remotePosts = (posts || []).filter(post => post.media_url && /^https?:\/\//i.test(post.media_url) && !knownPostIds.has(post.id));
+      const authorIds = [...new Set(remotePosts.map(post => post.author_id).filter(Boolean))];
+      const profileResult = authorIds.length ? await supabase.from("profiles").select("id,full_name,username,avatar_url").in("id", authorIds) : {data:[],error:null};
+      if (requestId !== discoverSearchRequest || !content.querySelector("#discoverSearch")) return;
+      if (profileResult.error) console.warn("Discover post author lookup failed:", profileResult.error);
+      const profiles = Object.fromEntries((profileResult.data || []).map(profile => [profile.id, profile]));
+      const html = remotePosts.map(post => {
+        const profile = profiles[post.author_id] || {};
+        const author = profile.username ? "@" + profile.username : (profile.full_name || "BAZAR üzvü");
+        const caption = post.caption || "";
+        const mediaType = /\.(mp4|webm)(\?|$)/i.test(post.media_url) ? "video" : "image";
+        discoverPhotoPostIds.push(post.id);
+        discoverSearchPostIds.add(post.id);
+        discoverPhotoItems.push({src:post.media_url,mediaType,alt:author+" · "+caption,postId:post.id,authorId:post.author_id,author,username:profile.username||"",avatar:profile.avatar_url||"",caption,createdAt:post.created_at});
+        return '<button type="button" class="discover-post-tile discover-remote-results" data-bound="1" data-discover-post="'+escapeAttr(post.id)+'" data-discover-search="'+escapeAttr((author+" "+caption).toLowerCase())+'" aria-label="Paylaşımı aç">'+
+          (mediaType==="video" ? '<video src="'+escapeAttr(post.media_url)+'" muted playsinline preload="metadata"></video>' : '<img src="'+escapeAttr(post.media_url)+'" alt="'+escapeAttr(caption||"Paylaşım")+'" loading="lazy" decoding="async">')+
+          '<span class="discover-post-overlay"><span>♡ '+escapeHtml(author)+'</span><span>'+escapeHtml(caption.slice(0,90))+'</span></span></button>';
+      }).join("");
+      const grid=content.querySelector(".discover-post-grid");
+      if(html) grid?.insertAdjacentHTML("beforeend",html);
+      grid?.querySelectorAll(".discover-post-tile[data-discover-post]:not([data-remote-click-bound])").forEach(tile=>{
+        tile.dataset.remoteClickBound="1";
+        tile.addEventListener("click",()=>{
+          const index=discoverPhotoPostIds.indexOf(tile.dataset.discoverPost);
+          if(index>=0) openDiscoverPostViewer(discoverPhotoItems,index);
+        });
+      });
+    };
+    const loadMoreRemoteSearchPosts = async requestId => {
+      if(remoteSearchLoading || !remoteSearchHasMore || requestId!==discoverSearchRequest) return;
+      remoteSearchLoading=true;
+      const button=content.querySelector("#discoverSearchMore");
+      if(button){button.disabled=true;button.textContent="Yüklənir...";}
+      try{
+        const result=await supabase.from("posts").select("id,author_id,caption,media_url,created_at")
+          .ilike("caption","%"+remoteSearchTerm+"%").order("created_at",{ascending:false})
+          .range(remoteSearchOffset,remoteSearchOffset+23);
+        if(requestId!==discoverSearchRequest || !content.querySelector("#discoverSearch")) return;
+        if(result.error) throw result.error;
+        const rows=result.data||[];
+        remoteSearchOffset+=rows.length;
+        remoteSearchHasMore=rows.length===24;
+        await renderRemoteSearchPosts(rows,requestId);
+        if(button){if(remoteSearchHasMore){button.disabled=false;button.textContent="Daha çox paylaşım";}else button.remove();}
+      }catch(error){
+        console.warn("Discover more search posts failed:",error);
+        if(button){button.disabled=false;button.textContent="Yenidən yoxla";}
+        notify("Daha çox paylaşım yüklənmədi. Yenidən yoxla.");
+      }finally{remoteSearchLoading=false;}
+    };
     document.getElementById("discoverSearch").addEventListener("input", async event => {
       const term = event.target.value.trim().toLowerCase();
       const requestId = ++discoverSearchRequest;
@@ -2437,6 +2490,8 @@ async function showDiscover(focusPersonId = null, append = false) {
         }
       }
       discoverSearchPostIds.clear();
+      remoteSearchOffset=0; remoteSearchHasMore=false; remoteSearchTerm=""; remoteSearchLoading=false;
+      content.querySelector("#discoverSearchMore")?.remove();
       content.querySelectorAll(".discover-post-tile, .discover-story, .discover-store").forEach(tile => {
         tile.hidden = !(tile.dataset.discoverSearch || "").includes(term);
       });
@@ -2447,6 +2502,7 @@ async function showDiscover(focusPersonId = null, append = false) {
         if (requestId !== discoverSearchRequest || !content.querySelector("#discoverSearch")) return;
         const safeTerm = term.replace(/[^\p{L}\p{N}\s_-]/gu, " ").replace(/\s+/g, " ").trim();
         if (safeTerm.length < 2) return;
+        remoteSearchTerm=safeTerm;
         const pattern = "%" + safeTerm + "%";
         const [profileResult, shopResult, postResult] = await Promise.all([
           supabase.from("profiles").select("id,full_name,username,avatar_url,bio")
@@ -2454,7 +2510,7 @@ async function showDiscover(focusPersonId = null, append = false) {
           supabase.from("shops").select("id,name,logo_url,description,owner_id")
             .eq("status", "approved").or("name.ilike." + pattern + ",description.ilike." + pattern).limit(12),
           supabase.from("posts").select("id,author_id,caption,media_url,created_at")
-            .ilike("caption", pattern).order("created_at", { ascending: false }).limit(24)
+            .ilike("caption", pattern).order("created_at", { ascending: false }).range(0, 23)
         ]);
         if (requestId !== discoverSearchRequest || !content.querySelector("#discoverSearch")) return;
         if (profileResult.error) console.warn("Discover profile search failed:", profileResult.error);
@@ -2476,43 +2532,15 @@ async function showDiscover(focusPersonId = null, append = false) {
         ).join("");
         if (profileHtml) content.querySelector(".discover-story-row")?.insertAdjacentHTML("beforeend", profileHtml);
         if (shopHtml) content.querySelector(".discover-store-row")?.insertAdjacentHTML("beforeend", shopHtml);
-        const knownPostIds = new Set(discoverPostRows.map(post => post.id));
-        const remotePosts = (postResult.data || []).filter(post =>
-          post.media_url && (post.media_url.startsWith("https://") || post.media_url.startsWith("http://")) && !knownPostIds.has(post.id));
-        const remoteAuthorIds = [...new Set(remotePosts.map(post => post.author_id).filter(Boolean))];
-        const remoteProfilesResult = remoteAuthorIds.length
-          ? await supabase.from("profiles").select("id,full_name,username,avatar_url").in("id", remoteAuthorIds)
-          : { data: [], error: null };
-        if (requestId !== discoverSearchRequest || !content.querySelector("#discoverSearch")) return;
-        if (remoteProfilesResult.error) console.warn("Discover post author lookup failed:", remoteProfilesResult.error);
-        const remoteProfiles = Object.fromEntries((remoteProfilesResult.data || []).map(profile => [profile.id, profile]));
-        const remotePostHtml = remotePosts.map(post => {
-          const profile = remoteProfiles[post.author_id] || {};
-          const author = profile.username ? "@" + profile.username : (profile.full_name || "BAZAR üzvü");
-          const caption = post.caption || "";
-          const mediaType = /\.(mp4|webm)(\?|$)/i.test(post.media_url) ? "video" : "image";
-          discoverPhotoPostIds.push(post.id);
-          discoverSearchPostIds.add(post.id);
-          discoverPhotoItems.push({
-            src: post.media_url, mediaType, alt: author + " · " + caption,
-            postId: post.id, authorId: post.author_id, author,
-            username: profile.username || "", avatar: profile.avatar_url || "",
-            caption, createdAt: post.created_at
-          });
-          return '<button type="button" class="discover-post-tile discover-remote-results" data-bound="1" data-discover-post="' + escapeAttr(post.id) + '" data-discover-search="' + escapeAttr((author + " " + caption).toLowerCase()) + '" aria-label="Paylaşımı aç">' +
-            (mediaType === "video" ? '<video src="' + escapeAttr(post.media_url) + '" muted playsinline preload="metadata"></video>' : '<img src="' + escapeAttr(post.media_url) + '" alt="' + escapeAttr(caption || "Paylaşım") + '" loading="lazy" decoding="async">') +
-            '<span class="discover-post-overlay"><span>♡ ' + escapeHtml(author) + '</span><span>' + escapeHtml(caption.slice(0,90)) + '</span></span></button>';
-        }).join("");
-        if (remotePostHtml) {
-          const grid = content.querySelector(".discover-post-grid");
-          grid?.insertAdjacentHTML("beforeend", remotePostHtml);
-          grid?.querySelectorAll(".discover-post-tile[data-discover-post]:not([data-remote-click-bound])").forEach(tile => {
-            tile.dataset.remoteClickBound = "1";
-            tile.addEventListener("click", () => {
-              const postIndex = discoverPhotoPostIds.indexOf(tile.dataset.discoverPost);
-              if (postIndex >= 0) openDiscoverPostViewer(discoverPhotoItems, postIndex);
-            });
-          });
+        remoteSearchOffset=(postResult.data||[]).length;
+        remoteSearchHasMore=remoteSearchOffset===24;
+        await renderRemoteSearchPosts(postResult.data||[],requestId);
+        if(remoteSearchHasMore){
+          const more=document.createElement("button");
+          more.type="button"; more.id="discoverSearchMore"; more.className="text-btn discover-search-more";
+          more.textContent="Daha çox paylaşım";
+          more.addEventListener("click",()=>loadMoreRemoteSearchPosts(requestId));
+          content.querySelector(".discover-post-grid")?.after(more);
         }
         bindDiscoverResultClicks();
       }
