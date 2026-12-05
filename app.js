@@ -1746,9 +1746,10 @@ async function showMarketShop(shopId) {
   } else if (ownShopReview) {
     reviewForm = '<form id="shopReviewForm" class="profile-form"><h3>Satıcı rəyini yenilə</h3><label>Qiymət<select id="shopReviewRating" required><option value="5">★★★★★ — Əla</option><option value="4">★★★★☆ — Yaxşı</option><option value="3">★★★☆☆ — Orta</option><option value="2">★★☆☆☆ — Zəif</option><option value="1">★☆☆☆☆ — Pis</option></select></label><label>Rəyin<textarea id="shopReviewComment" rows="3" maxlength="1000">' + escapeHtml(ownShopReview.comment || "") + '</textarea></label><button class="primary-btn" type="submit">Rəyi yenilə</button></form>';
   }
-  const sellerReviewList = (shopReviews || []).slice(0, 5).map(review => { const profile = shopReviewProfiles[review.user_id] || {}; const reviewerName = profile.full_name || (profile.username ? "@" + profile.username : "BAZAR istifadəçisi"); return '<article class="verified-review-card"><div class="verified-review-heading"><strong>' + escapeHtml(reviewerName) + '</strong><span class="verified-purchase-badge">✓ Təsdiqlənmiş alış</span></div><div class="verified-review-rating">' + "★".repeat(Number(review.rating)) + "☆".repeat(5 - Number(review.rating)) + '</div><p>' + escapeHtml(review.comment || "Rəy mətni yoxdur") + '</p><small class="muted">' + new Date(review.created_at).toLocaleDateString("az-AZ") + '</small></article>'; }).join("");
+  const sellerReviewList = (shopReviews || []).slice(0, 5).map(review => { const profile = shopReviewProfiles[review.user_id] || {}; const reviewerName = profile.full_name || (profile.username ? "@" + profile.username : "BAZAR istifadəçisi"); return '<article class="verified-review-card"><div class="verified-review-heading"><strong>' + escapeHtml(reviewerName) + '</strong><span class="verified-purchase-badge">✓ Təsdiqlənmiş alış</span></div><div class="verified-review-rating">' + "★".repeat(Number(review.rating)) + "☆".repeat(5 - Number(review.rating)) + '</div><p>' + escapeHtml(review.comment || "Rəy mətni yoxdur") + '</p><small class="muted">' + new Date(review.created_at).toLocaleDateString("az-AZ") + '</small>' + (session && session.user.id !== review.user_id ? '<button type="button" class="text-btn review-report-btn" data-review-report data-review-id="' + escapeAttr(review.id) + '" data-review-type="Satıcı" data-reported-user="' + escapeAttr(review.user_id) + '">Rəyi şikayət et</button>' : '') + '</article>'; }).join("");
   target.insertAdjacentHTML("beforebegin", '<section class="seller-card">' + (shop.cover_url && /^https?:\/\//i.test(shop.cover_url) ? '<img src="' + escapeAttr(shop.cover_url) + '" alt="Mağaza örtüyü" style="width:100%;max-height:190px;object-fit:cover;border-radius:14px;margin-bottom:14px">' : '') + '<div class="section-heading"><div class="seller-top">' + (shop.logo_url && /^https?:\/\//i.test(shop.logo_url) ? '<img src="' + escapeAttr(shop.logo_url) + '" alt="Mağaza loqosu" style="width:76px;height:76px;object-fit:cover;border-radius:18px">' : '<div class="seller-icon">▦</div>') + '<div><h2>' + escapeHtml(shop.name) + '</h2>' + (shopOwnerProfile?.phone_verified ? '<span class="seller-verified-badge">✓ Telefonu təsdiqlənib</span>' : '') + '<p class="muted">' + escapeHtml(shop.description || "BAZAR mağazası") + '</p></div></div><span class="seller-status approved">Təsdiqlənib</span></div><div class="market-rating">Satıcı reytinqi: ★ ' + sellerAverage + ' · ' + (shopReviews?.length || 0) + ' rəy</div><div class="seller-trust-panel"><strong>Satıcı etibar balı: ' + (shopTrustStats?.trust_score !== null && shopTrustStats?.trust_score !== undefined ? Number(shopTrustStats.trust_score).toFixed(1) + '/100' : 'Hesablanır') + '</strong><p class="muted">' + Number(shopTrustStats?.completed_orders || 0) + ' tamamlanmış sifariş · ' + Number(shopTrustStats?.rated_orders || 0) + ' rəy' + (shopTrustStats?.on_time_rate !== null && shopTrustStats?.on_time_rate !== undefined ? ' · Vaxtında çatdırılma: ' + Number(shopTrustStats.on_time_rate).toFixed(0) + '%' : '') + '</p><small class="muted">Bal ən azı 5 tamamlanmış sifariş, 3 rəy və 3 tarixli çatdırılma olduqda hesablanır. Formula: rəy 70%, vaxtında çatdırılma 30%.</small></div>' + (sellerReviewList || '<p class="muted">Hələ satıcı rəyi yoxdur.</p>') + reviewForm + (shop.owner_id ? '<button class="market-contact" id="shopOwnerMessage">Satıcıya yaz</button>' : '') + '<p class="muted">' + (products || []).length + ' təsdiqlənmiş məhsul</p></section>');
   if (shop.owner_id) document.getElementById("shopOwnerMessage")?.addEventListener("click", () => openDirectMessage(shop.owner_id).catch(error => notify(error.message)));
+  bindReviewReportButtons(target.previousElementSibling || target);
   const shopReviewForm = document.getElementById("shopReviewForm");
   if (shopReviewForm) {
     const ratingControl = document.getElementById("shopReviewRating");
@@ -2442,6 +2443,36 @@ async function showProfile() {
     else { message.textContent = "Profil məlumatların yadda saxlanıldı."; document.querySelector(".profile-summary h2").textContent = full_name; document.querySelector(".profile-summary p").textContent = "@" + (username || "istifadəçi"); const avatarElement = document.querySelector(".profile-avatar"); if (avatarElement && !avatarElement.querySelector("img")) avatarElement.textContent = full_name.charAt(0).toUpperCase(); }
   });
 }
+async function submitReviewReport(reviewId, reviewType, reportedUserId, button) {
+  const supabase = await supabasePromise;
+  const { data: { session } } = await supabase.auth.getSession();
+  if (!session) { openAuth("login"); return; }
+  if (!reviewId || !reportedUserId || reportedUserId === session.user.id) return;
+  const marker = "Rəy şikayəti [" + reviewType + " rəyi ID: " + reviewId + "]";
+  const reason = (prompt("Bu rəyə niyə şikayət edirsən? (Maksimum 700 simvol)") || "").trim();
+  if (!reason) return;
+  if (reason.length > 700) { notify("Şikayət səbəbi 700 simvoldan çox olmamalıdır."); return; }
+  button.disabled = true;
+  const { data: existing, error: lookupError } = await supabase.from("user_reports").select("id").eq("reporter_id", session.user.id).like("details", marker + "%").limit(1);
+  if (lookupError) { button.disabled = false; notify("Əvvəlki şikayət yoxlanmadı: " + lookupError.message); return; }
+  if (existing?.length) { button.disabled = false; notify("Bu rəy barədə artıq şikayət göndərmisən."); return; }
+  const { error } = await supabase.from("user_reports").insert({
+    reporter_id: session.user.id,
+    reported_user_id: reportedUserId,
+    category: "inappropriate_content",
+    details: marker + ". Səbəb: " + reason
+  });
+  button.disabled = false;
+  if (error) notify("Rəy şikayəti göndərilmədi: " + error.message);
+  else { button.textContent = "Şikayət göndərildi"; button.disabled = true; notify("Rəy şikayəti administratora göndərildi."); }
+}
+
+function bindReviewReportButtons(root) {
+  root.querySelectorAll("[data-review-report]").forEach(button => button.addEventListener("click", () => {
+    submitReviewReport(button.dataset.reviewId, button.dataset.reviewType, button.dataset.reportedUser, button).catch(error => notify(error.message));
+  }));
+}
+
 async function showProductReviews(productId, productName) {
   const supabase = await supabasePromise;
   const { data: { session } } = await supabase.auth.getSession();
@@ -2467,12 +2498,13 @@ async function showProductReviews(productId, productName) {
   const reviewCards = (reviews || []).map(review => {
     const profile = profiles[review.user_id] || {};
     const name = profile.full_name || (profile.username ? "@" + profile.username : "BAZAR istifadəçisi");
-    return '<article class="verified-review-card"><div class="verified-review-heading"><strong>' + escapeHtml(name) + '</strong><span class="verified-purchase-badge">✓ Təsdiqlənmiş alış</span></div><div class="verified-review-rating">' + "★".repeat(Number(review.rating)) + "☆".repeat(5 - Number(review.rating)) + '</div>' + (review.comment ? '<p>' + escapeHtml(review.comment) + '</p>' : '') + '<small class="muted">' + new Date(review.created_at).toLocaleDateString("az-AZ") + '</small></article>';
+    return '<article class="verified-review-card"><div class="verified-review-heading"><strong>' + escapeHtml(name) + '</strong><span class="verified-purchase-badge">✓ Təsdiqlənmiş alış</span></div><div class="verified-review-rating">' + "★".repeat(Number(review.rating)) + "☆".repeat(5 - Number(review.rating)) + '</div>' + (review.comment ? '<p>' + escapeHtml(review.comment) + '</p>' : '') + '<small class="muted">' + new Date(review.created_at).toLocaleDateString("az-AZ") + '</small>' + (session && session.user.id !== review.user_id ? '<button type="button" class="text-btn review-report-btn" data-review-report data-review-id="' + escapeAttr(review.id) + '" data-review-type="Məhsul" data-reported-user="' + escapeAttr(review.user_id) + '">Rəyi şikayət et</button>' : '') + '</article>';
   }).join("");
   const form = canReview
     ? '<form id="productReviewForm" class="profile-form"><h3>' + (ownReview ? 'Rəyini yenilə' : 'Məhsulu qiymətləndir') + '</h3><label>Qiymət<select id="reviewRating" required><option value="5">★★★★★ — Əla</option><option value="4">★★★★☆ — Yaxşı</option><option value="3">★★★☆☆ — Orta</option><option value="2">★★☆☆☆ — Zəif</option><option value="1">★☆☆☆☆ — Pis</option></select></label><label>Rəyin<textarea id="reviewComment" rows="3" maxlength="1000" placeholder="Məhsul haqqında fikrini yaz...">' + escapeHtml(ownReview?.comment || "") + '</textarea></label><button class="primary-btn" type="submit">' + (ownReview ? 'Rəyi yenilə' : 'Rəy göndər') + '</button></form>'
     : '<p class="muted">' + (session ? 'Rəy yazmaq üçün sifarişin tamamlanmış olmalıdır.' : 'Rəy yazmaq üçün hesabına daxil ol.') + '</p>';
   target.innerHTML = '<div class="empty-card"><strong>★ ' + average + ' / 5</strong><p class="muted">' + (reviews?.length || 0) + ' rəy</p></div>' + (reviewCards || '<div class="empty-card"><p>Bu məhsula hələ rəy yazılmayıb.</p></div>') + form;
+  bindReviewReportButtons(target);
   if (canReview) {
     const rating = document.getElementById("reviewRating");
     if (ownReview) rating.value = String(ownReview.rating);
