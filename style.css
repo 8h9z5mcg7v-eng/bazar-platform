@@ -279,3 +279,9 @@
 .order-tracking-form textarea{resize:vertical}
 .order-tracking-form button{justify-self:start;min-height:36px}
 .order-delivery-info strong{font-weight:750;color:#344052}
+
+.order-message-btn{margin:10px 0 4px;min-height:38px}
+.chat-compose textarea{min-height:44px;max-height:150px;resize:vertical}
+.chat-compose textarea:focus{outline:2px solid #f3b59a;outline-offset:1px}
+.chat-compose .primary-btn:disabled{opacity:.65;cursor:wait}
+@media(max-width:650px){.order-message-btn{width:100%}.chat-compose textarea{font-size:16px}}
