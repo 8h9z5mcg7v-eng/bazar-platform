@@ -385,3 +385,11 @@
 .order-issue-event>p{margin:3px 0 0;font-size:13px;overflow-wrap:anywhere}
 .admin-actions textarea[data-order-issue-note]{width:100%;max-width:260px;min-height:58px;padding:9px 10px;border:1px solid var(--border-color,#d8dce3);border-radius:9px;font:inherit;font-size:12px;resize:vertical;background:var(--input-bg,#fff);color:inherit}
 @media(max-width:600px){.admin-actions textarea[data-order-issue-note]{max-width:100%}}
+
+
+.order-issue-history{margin-top:14px;padding-top:12px;border-top:1px solid var(--border-color,#e5e7eb);display:grid;gap:9px}
+.order-issue-history>strong{font-size:.9rem}
+.order-issue-event{display:grid;gap:3px;padding-left:10px;border-left:2px solid var(--accent-color,#64748b)}
+.order-issue-event span{font-weight:600;font-size:.86rem}
+.order-issue-event small{color:var(--muted-color,#6b7280);font-size:.76rem}
+.order-issue-event p{margin:2px 0 0;font-size:.85rem;white-space:pre-wrap;overflow-wrap:anywhere}
