@@ -847,3 +847,10 @@
 .discover-comments-sheet .discover-viewer-comments{touch-action:pan-y;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
 .discover-comments-sheet .comment-item,.discover-comments-sheet .comment-content,.discover-comments-sheet .comment-content p,.discover-comments-sheet .comment-meta{touch-action:pan-y;-webkit-user-select:text;user-select:text}
 .discover-comments-sheet .comment-avatar,.discover-comments-sheet .comment-delete-btn,.discover-comments-sheet .comment-reply-btn{touch-action:manipulation}
+
+
+/* Let comments use all space between the sheet header and composer */
+.discover-comments-sheet{height:min(78dvh,720px);max-height:calc(100dvh - env(safe-area-inset-top, 0px) - 12px);overflow:hidden}
+.discover-comments-sheet .discover-viewer-comments{flex:1 1 auto!important;height:auto!important;min-height:0!important;max-height:none!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;}
+.discover-comments-sheet .discover-viewer-comment-form{flex:0 0 auto!important;margin-top:0!important;}
+@media(min-width:700px){.discover-comments-sheet{height:min(78dvh,720px)}}
