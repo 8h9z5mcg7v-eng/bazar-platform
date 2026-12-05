@@ -556,3 +556,8 @@
 .discover-image-loading.loaded{display:none}
 .discover-image-loading.failed{width:auto;height:auto;margin:0;left:50%;top:50%;transform:translate(-50%,-50%);border:0;border-radius:0;color:#fff;font-size:13px;animation:none}
 @keyframes discoverImageSpin{to{transform:rotate(360deg)}}
+
+/* Discover short-video playback */
+.discover-viewer-video{display:block;width:100%;max-height:min(66vh,760px);aspect-ratio:4/5;object-fit:contain;background:#080808;touch-action:pan-y}
+.discover-video-sound{position:absolute;right:14px;bottom:14px;z-index:4;width:42px;height:42px;border:0;border-radius:50%;background:#0009;color:#fff;font-size:19px;display:grid;place-items:center}
+.discover-video-sound[hidden],.discover-viewer-video[hidden]{display:none}
