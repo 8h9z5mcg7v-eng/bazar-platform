@@ -1085,7 +1085,8 @@ async function showAdminPanel() {
   const decisionActorMap=Object.fromEntries((decisionActors||[]).map(person=>[person.id,person.full_name||person.username||"Administrator"]));
   const decisionEntityMap={...(Object.fromEntries((decisionShops||[]).map(item=>["shop:"+item.id,item.name]))),...(Object.fromEntries((decisionProducts||[]).map(item=>["product:"+item.id,item.name])))};
   const decisionStatusLabels={pending:"Gözləyirdi",approved:"Təsdiqləndi",rejected:"Rədd edildi"};
-  const decisionHistoryMarkup=(decisionEvents||[]).map(event=>'<article class="seller-product admin-request"><div><strong>'+(event.entity_type==="shop"?"Mağaza":"Məhsul")+': '+escapeHtml(decisionEntityMap[event.entity_type+":"+event.entity_id]||"Silinmiş və ya tapılmayan qeyd")+'</strong><small>'+escapeHtml(decisionStatusLabels[event.previous_status]||event.previous_status)+' → '+escapeHtml(decisionStatusLabels[event.new_status]||event.new_status)+'</small><small>Qərar verən: '+escapeHtml(decisionActorMap[event.actor_id]||"Administrator")+' · '+new Date(event.created_at).toLocaleString("az-AZ")+'</small>'+(event.reason?'<p class="muted">Səbəb: '+escapeHtml(event.reason)+'</p>':'')+'</div></article>').join("")||'<p class="muted">Hələ mağaza və məhsul qərarı yoxdur.</p>';
+  const renderDecisionHistory=(events)=>events.map(event=>'<article class="seller-product admin-request"><div><strong>'+(event.entity_type==="shop"?"Mağaza":"Məhsul")+': '+escapeHtml(decisionEntityMap[event.entity_type+":"+event.entity_id]||"Silinmiş və ya tapılmayan qeyd")+'</strong><small>'+escapeHtml(decisionStatusLabels[event.previous_status]||event.previous_status)+' → '+escapeHtml(decisionStatusLabels[event.new_status]||event.new_status)+'</small><small>Qərar verən: '+escapeHtml(decisionActorMap[event.actor_id]||"Administrator")+' · '+new Date(event.created_at).toLocaleString("az-AZ")+'</small>'+(event.reason?'<p class="muted">Səbəb: '+escapeHtml(event.reason)+'</p>':'')+'</div></article>').join("")||'<p class="muted">Bu filtrə uyğun qərar tapılmadı.</p>';
+  const decisionHistoryMarkup='<div class="filter-row" style="display:flex;gap:8px;flex-wrap:wrap;margin:12px 0"><select data-decision-type aria-label="Qərar növü"><option value="all">Bütün qeydlər</option><option value="shop">Yalnız mağazalar</option><option value="product">Yalnız məhsullar</option></select><input data-decision-from type="date" aria-label="Başlanğıc tarixi"><input data-decision-to type="date" aria-label="Son tarix"><input data-decision-search type="search" placeholder="Mağaza və ya məhsul axtar" aria-label="Mağaza və ya məhsul axtar"></div><div data-decision-results>'+renderDecisionHistory(decisionEvents||[])+'</div>';
   const ownerMap = Object.fromEntries((owners || []).map(p => [p.id,p.full_name || "İstifadəçi"]));
   const shopMap = Object.fromEntries((productShops || []).map(s => [s.id,s.name]));
   const shopRiskMap=Object.fromEntries((shopRisks||[]).map(row=>[row.shop_id,row]));
@@ -1205,6 +1206,21 @@ async function showAdminPanel() {
     await showAdminPanel();
   }));
   target.querySelectorAll("[data-report-status]").forEach(select=>select.addEventListener("change",async()=>{const previous=select.dataset.previous||"open";select.disabled=true;const {error:updateError}=await supabase.from("user_reports").update({status:select.value}).eq("id",select.dataset.reportStatus);select.disabled=false;if(updateError){notify("Şikayət statusu dəyişmədi: "+updateError.message);select.value=previous;}else{select.dataset.previous=select.value;notify("Şikayət statusu və audit tarixçəsi yeniləndi.");await showAdminPanel();}}));
+  const decisionFilterControls=target.querySelectorAll("[data-decision-type],[data-decision-from],[data-decision-to],[data-decision-search]");
+  const applyDecisionFilters=()=>{
+    const type=target.querySelector("[data-decision-type]")?.value||"all";
+    const from=target.querySelector("[data-decision-from]")?.value||"";
+    const to=target.querySelector("[data-decision-to]")?.value||"";
+    const search=(target.querySelector("[data-decision-search]")?.value||"").trim().toLocaleLowerCase("az");
+    const filtered=(decisionEvents||[]).filter(event=>{
+      const date=new Date(event.created_at).toLocaleDateString("en-CA");
+      const entity=(decisionEntityMap[event.entity_type+":"+event.entity_id]||"").toLocaleLowerCase("az");
+      return (type==="all"||event.entity_type===type)&&(!from||date>=from)&&(!to||date<=to)&&(!search||entity.includes(search));
+    });
+    const results=target.querySelector("[data-decision-results]");
+    if(results)results.innerHTML=renderDecisionHistory(filtered);
+  };
+  decisionFilterControls.forEach(control=>control.addEventListener(control.tagName==="INPUT"?"input":"change",applyDecisionFilters));
   target.querySelectorAll("[data-shop-approve],[data-shop-reject]").forEach(button => button.addEventListener("click", async () => {
     const id = button.dataset.shopApprove || button.dataset.shopReject;
     const status = button.dataset.shopApprove ? "approved" : "rejected";
