@@ -1541,7 +1541,7 @@ async function showProfile() {
     });
     if (insertError) { notify("Profil yaratmaq olmadı: " + insertError.message); return; }
     ({ data: profile, error } = await supabase.from("profiles")
-      .select("id,full_name,username,avatar_url,bio,role,created_at").eq("id", user.id).single());
+      .select("id,full_name,username,avatar_url,bio,role").eq("id", user.id).single());
     if (error) { notify(error.message); return; }
   }
   const [{count:myFollowers},{count:myFollowing}] = await Promise.all([supabase.from("follows").select("follower_id",{count:"exact",head:true}).eq("following_id",user.id),supabase.from("follows").select("following_id",{count:"exact",head:true}).eq("follower_id",user.id)]);
