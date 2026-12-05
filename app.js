@@ -2107,7 +2107,7 @@ async function showPublicProfile(profileId) {
   const [{count:followerCount,error:followerError},{count:followingCount,error:followingError},{data:posts,error:postsError,count:publicPostCount}]=await Promise.all([
     supabase.from("follows").select("follower_id",{count:"exact",head:true}).eq("following_id",profileId),
     supabase.from("follows").select("following_id",{count:"exact",head:true}).eq("follower_id",profileId),
-    supabase.from("posts").select("id,author_id,caption,media_url,created_at",{count:"exact"}).eq("author_id",profileId).order("created_at",{ascending:false}).limit(60)
+    supabase.from("posts").select("id,author_id,caption,media_url,created_at",{count:"exact"}).eq("author_id",profileId).order("created_at",{ascending:false}).range(0,23)
   ]);
   if(followerError||followingError||postsError)notify("Profil məlumatlarının bir hissəsini yükləmək olmadı.");
   let isFollowing=false;
@@ -2145,9 +2145,27 @@ async function showPublicProfile(profileId) {
     </section>
     <nav class="own-profile-tabs" aria-label="Profil paylaşımları"><button type="button" class="active" data-public-tab="all" aria-label="Bütün paylaşımlar">▦</button><button type="button" data-public-tab="videos" aria-label="Videolar">▷</button><button type="button" data-public-tab="saved" aria-label="Məhsullar">▤</button><button type="button" data-public-tab="tagged" aria-label="Etiketlənmişlər">♙</button></nav>
     <div class="own-profile-grid" id="publicProfileGrid">${publicMediaItems.length?publicMediaItems.map((item,index)=>'<button type="button" class="own-profile-tile" data-public-post-index="'+index+'">'+(item.mediaType==="video"?'<video src="'+escapeAttr(item.src)+'" muted playsinline preload="none"></video><span class="own-video-mark">▷</span>':'<img src="'+escapeAttr(item.src)+'" alt="'+escapeAttr(item.alt)+'" loading="'+(index<3?"eager":"lazy")+'" decoding="async"'+(index<3?' fetchpriority="high"':'')+'>')+'</button>').join(""):'<div class="empty-card"><h3>Hələ paylaşım yoxdur</h3><p>Bu istifadəçinin paylaşımları burada görünəcək.</p></div>'}</div>
+    <button type="button" class="profile-load-more" id="publicProfileLoadMore" ${publicPostCount>(posts||[]).length?"":"hidden"}>Daha çox yüklə</button>
     ${(posts||[]).some(post=>!post.media_url&&post.caption)?'<section class="public-text-posts"><h3>Mətn paylaşımları</h3>'+postCards.join('')+'</section>':""}
   </div>`; 
   content.querySelectorAll("[data-public-post-index]").forEach(tile=>tile.addEventListener("click",()=>openDiscoverPostViewer(publicMediaItems,Number(tile.dataset.publicPostIndex))));
+  let publicProfileOffset=(posts||[]).length;
+  const publicLoadButton=document.getElementById("publicProfileLoadMore");
+  if(publicLoadButton)publicLoadButton.addEventListener("click",async()=>{
+    publicLoadButton.disabled=true;publicLoadButton.textContent="Yüklənir...";
+    try{
+      const {data:nextPosts,error:nextError}=await supabase.from("posts").select("id,author_id,caption,media_url,created_at").eq("author_id",profileId).order("created_at",{ascending:false}).range(publicProfileOffset,publicProfileOffset+23);
+      if(nextError)throw nextError;
+      const nextItems=(nextPosts||[]).filter(post=>post.media_url&&(post.media_url.startsWith("https://")||post.media_url.startsWith("http://"))).map(post=>({src:post.media_url,mediaType:/\\.(mp4|webm)(\\?|$)/i.test(post.media_url)?"video":"image",alt:post.caption||"Paylaşım",postId:post.id,authorId:profileId,author:profile.username?"@"+profile.username:name,username:profile.username||"",avatar:profile.avatar_url||"",caption:post.caption||"",createdAt:post.created_at}));
+      const grid=document.getElementById("publicProfileGrid");
+      const firstIndex=publicMediaItems.length;publicMediaItems.push(...nextItems);
+      grid.insertAdjacentHTML("beforeend",nextItems.map((item,index)=>'<button type="button" class="own-profile-tile" data-public-post-index="'+(firstIndex+index)+'">'+(item.mediaType==="video"?'<video src="'+escapeAttr(item.src)+'" muted playsinline preload="none"></video><span class="own-video-mark">▷</span>':'<img src="'+escapeAttr(item.src)+'" alt="'+escapeAttr(item.alt)+'" loading="lazy" decoding="async">')+'</button>').join(""));
+      grid.querySelectorAll('[data-public-post-index]').forEach(tile=>{if(!tile.dataset.bound){tile.dataset.bound="1";tile.addEventListener("click",()=>openDiscoverPostViewer(publicMediaItems,Number(tile.dataset.publicPostIndex)));}});
+      publicProfileOffset+=(nextPosts||[]).length;
+      publicLoadButton.hidden=publicProfileOffset>=(publicPostCount||0)||!(nextPosts||[]).length;
+      publicLoadButton.disabled=false;publicLoadButton.textContent="Daha çox yüklə";
+    }catch(error){notify("Paylaşımlar yüklənmədi: "+error.message);publicLoadButton.disabled=false;publicLoadButton.textContent="Yenidən yoxla";}
+  });
   content.querySelectorAll("[data-public-tab]").forEach(tab=>tab.addEventListener("click",()=>{
     content.querySelectorAll("[data-public-tab]").forEach(item=>item.classList.toggle("active",item===tab));
     const grid=document.getElementById("publicProfileGrid");
@@ -3010,7 +3028,7 @@ async function showProfile() {
   const [{count:myFollowers},{count:myFollowing},{data:myPosts,error:myPostsError,count:myPostsCount}] = await Promise.all([
     supabase.from("follows").select("follower_id",{count:"exact",head:true}).eq("following_id",user.id),
     supabase.from("follows").select("following_id",{count:"exact",head:true}).eq("follower_id",user.id),
-    supabase.from("posts").select("id,author_id,caption,media_url,created_at",{count:"exact"}).eq("author_id",user.id).order("created_at",{ascending:false}).limit(120)
+    supabase.from("posts").select("id,author_id,caption,media_url,created_at",{count:"exact"}).eq("author_id",user.id).order("created_at",{ascending:false}).range(0,23)
   ]);
   if(myPostsError) console.warn("Own profile posts failed:",myPostsError);
   const ownPosts=myPosts||[];
@@ -3053,12 +3071,30 @@ async function showProfile() {
       </section>
       <nav class="own-profile-tabs" aria-label="Profil paylaşımları"><button type="button" class="active" data-own-tab="all" aria-label="Bütün paylaşımlar">▦</button><button type="button" data-own-tab="videos" aria-label="Videolar">▷</button><button type="button" data-own-tab="saved" aria-label="Yadda saxlanılanlar">♧</button><button type="button" data-own-tab="tagged" aria-label="Qeyd edildiyim paylaşımlar">♙</button></nav>
       <div class="own-profile-grid" id="ownProfileGrid">${ownMediaItems.length?ownMediaItems.map((item,index)=>'<button type="button" class="own-profile-tile" data-own-post-index="'+index+'">'+(item.mediaType==="video"?'<video src="'+escapeAttr(item.src)+'" muted playsinline preload="none"></video>':'<img src="'+escapeAttr(item.src)+'" alt="'+escapeAttr(item.alt)+'" loading="'+(index<3?"eager":"lazy")+'" decoding="async"'+(index<3?' fetchpriority="high"':'')+'>')+(item.mediaType==="video"?'<span class="own-video-mark">▷</span>':"")+'</button>').join(""):'<div class="empty-card"><h3>Hələ paylaşım yoxdur</h3><p>Paylaşdığın şəkil və videolar burada görünəcək.</p></div>'}</div>
+      <button type="button" class="profile-load-more" id="ownProfileLoadMore" ${myPostsCount>ownPosts.length?"":"hidden"}>Daha çox yüklə</button>
     </div>`;
   document.getElementById("profileCreatePost").addEventListener("click",()=>showHome());
   document.getElementById("profileMenu").addEventListener("click",()=>document.getElementById("openBlockedUsers")?.click());
   document.getElementById("editProfileToggle").addEventListener("click",()=>{const form=document.getElementById("profileForm");form.hidden=!form.hidden;if(!form.hidden)form.scrollIntoView({behavior:"smooth",block:"start"});});
   document.getElementById("shareOwnProfile").addEventListener("click",async()=>{const url=location.origin+location.pathname+"?profile="+encodeURIComponent(profile.username||user.id);try{if(navigator.share)await navigator.share({title:"BAZAR profili",text:profile.full_name||"BAZAR istifadəçisi",url});else{await navigator.clipboard.writeText(url);notify("Profil linki kopyalandı.");}}catch(error){if(error.name!=="AbortError")notify("Profil linkini paylaşmaq olmadı.");}});
   content.querySelectorAll("[data-own-post-index]").forEach(tile=>tile.addEventListener("click",()=>openDiscoverPostViewer(ownMediaItems,Number(tile.dataset.ownPostIndex))));
+  let ownProfileOffset=ownPosts.length;
+  const ownLoadButton=document.getElementById("ownProfileLoadMore");
+  if(ownLoadButton)ownLoadButton.addEventListener("click",async()=>{
+    ownLoadButton.disabled=true;ownLoadButton.textContent="Yüklənir...";
+    try{
+      const {data:nextPosts,error:nextError}=await supabase.from("posts").select("id,author_id,caption,media_url,created_at").eq("author_id",user.id).order("created_at",{ascending:false}).range(ownProfileOffset,ownProfileOffset+23);
+      if(nextError)throw nextError;
+      const nextItems=(nextPosts||[]).filter(post=>post.media_url&&(post.media_url.startsWith("https://")||post.media_url.startsWith("http://"))).map(post=>({src:post.media_url,mediaType:/\\.(mp4|webm)(\\?|$)/i.test(post.media_url)?"video":"image",alt:post.caption||"Paylaşım",postId:post.id,authorId:user.id,author:profile.username?"@"+profile.username:(profile.full_name||"BAZAR üzvü"),username:profile.username||"",avatar:profile.avatar_url||"",caption:post.caption||"",createdAt:post.created_at}));
+      const grid=document.getElementById("ownProfileGrid");
+      const firstIndex=ownMediaItems.length;ownMediaItems.push(...nextItems);
+      grid.insertAdjacentHTML("beforeend",nextItems.map((item,index)=>'<button type="button" class="own-profile-tile" data-own-post-index="'+(firstIndex+index)+'">'+(item.mediaType==="video"?'<video src="'+escapeAttr(item.src)+'" muted playsinline preload="none"></video><span class="own-video-mark">▷</span>':'<img src="'+escapeAttr(item.src)+'" alt="'+escapeAttr(item.alt)+'" loading="lazy" decoding="async">')+'</button>').join(""));
+      grid.querySelectorAll('[data-own-post-index]').forEach(tile=>{if(!tile.dataset.bound){tile.dataset.bound="1";tile.addEventListener("click",()=>openDiscoverPostViewer(ownMediaItems,Number(tile.dataset.ownPostIndex)));}});
+      ownProfileOffset+=(nextPosts||[]).length;
+      ownLoadButton.hidden=ownProfileOffset>=(myPostsCount||0)||!(nextPosts||[]).length;
+      ownLoadButton.disabled=false;ownLoadButton.textContent="Daha çox yüklə";
+    }catch(error){notify("Paylaşımlar yüklənmədi: "+error.message);ownLoadButton.disabled=false;ownLoadButton.textContent="Yenidən yoxla";}
+  });
   content.querySelectorAll("[data-own-tab]").forEach(tab=>tab.addEventListener("click",()=>{
     content.querySelectorAll("[data-own-tab]").forEach(item=>item.classList.toggle("active",item===tab));
     const grid=document.getElementById("ownProfileGrid");
