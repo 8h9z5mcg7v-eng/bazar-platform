@@ -1085,10 +1085,35 @@ async function showAdminPanel() {
   const reviewTargetMap=new Map();
   (reportedProductReviews||[]).forEach(r=>reviewTargetMap.set(r.id,{type:"product_review",label:"Məhsul rəyi",body:r.comment,status:r.moderation_status}));
   (reportedShopReviews||[]).forEach(r=>reviewTargetMap.set(r.id,{type:"shop_review",label:"Satıcı rəyi",body:r.comment,status:r.moderation_status}));
-  const reportMarkup=(reports||[]).length?reports.map(report=>{
+  const reportGroups=new Map();
+  (reports||[]).forEach(report=>{
+    const key=report.target_type&&report.target_id?report.target_type+":"+report.target_id:"user:"+report.reported_user_id;
+    const group=reportGroups.get(key)||{count:0,reporters:new Set(),open:0,categories:new Set(),latest:report.created_at};
+    group.count++;group.reporters.add(report.reporter_id);group.categories.add(report.category);
+    if(report.status==="open"||report.status==="reviewing")group.open++;
+    if(new Date(report.created_at)>new Date(group.latest))group.latest=report.created_at;
+    reportGroups.set(key,group);
+  });
+  const reportPriority=group=>{
+    if(group.reporters.size>=3||group.categories.has("scam")||group.categories.has("harassment"))return 2;
+    if(group.reporters.size>=2||group.count>=3)return 1;
+    return 0;
+  };
+  const priorityLabels=["Adi prioritet","Yüksək prioritet","Təcili yoxlama"];
+  const priorityCounts=[0,0,0];
+  reportGroups.forEach(group=>priorityCounts[reportPriority(group)]++);
+  const reportPrioritySummary='<div class="empty-card"><strong>Şikayət prioritetləri</strong><p class="muted">Təcili: '+priorityCounts[2]+' · Yüksək: '+priorityCounts[1]+' · Adi: '+priorityCounts[0]+'</p><small class="muted">Təkrar şikayətlər qruplaşdırılır. Bu göstərici avtomatik cəza deyil, admin üçün yoxlama siqnalıdır.</small></div>';
+  const sortedReports=[...(reports||[])].sort((a,b)=>{
+    const key=r=>r.target_type&&r.target_id?r.target_type+":"+r.target_id:"user:"+r.reported_user_id;
+    const ga=reportGroups.get(key(a)),gb=reportGroups.get(key(b));
+    return reportPriority(gb)-reportPriority(ga)||((a.status==="open"||a.status==="reviewing")?0:1)-((b.status==="open"||b.status==="reviewing")?0:1)||new Date(b.created_at)-new Date(a.created_at);
+  });
+  const reportMarkup=sortedReports.length?sortedReports.map(report=>{
+    const groupKey=report.target_type&&report.target_id?report.target_type+":"+report.target_id:"user:"+report.reported_user_id;
+    const group=reportGroups.get(groupKey),priority=reportPriority(group);
     const targetReview=report.target_id?reviewTargetMap.get(report.target_id):null;
     const reviewAction=targetReview?'<div class="admin-actions"><span class="muted">'+(targetReview.status==="hidden"?"Rəy gizlədilib":"Rəy görünür")+'</span><button type="button" class="'+(targetReview.status==="hidden"?"primary-btn":"outline-btn")+'" data-review-moderate="'+escapeAttr(report.target_id)+'" data-review-moderate-type="'+escapeAttr(targetReview.type)+'" data-review-moderate-action="'+(targetReview.status==="hidden"?"restore":"hide")+'">'+(targetReview.status==="hidden"?"Rəyi yenidən göstər":"Rəyi gizlət")+'</button></div>':'';
-    return '<article class="seller-product admin-request"><div><strong>'+escapeHtml(reportLabels[report.category]||report.category)+'</strong><small>Şikayət edən: '+escapeHtml(reportPeopleMap[report.reporter_id]||"İstifadəçi")+' · Şikayət edilən: '+escapeHtml(reportPeopleMap[report.reported_user_id]||"İstifadəçi")+'</small>'+(targetReview?'<p><strong>'+escapeHtml(targetReview.label)+'</strong> · '+escapeHtml(targetReview.body||"Rəy mətni yoxdur")+'</p>':'')+(report.details?'<p>'+escapeHtml(report.details)+'</p>':'')+'<small>'+new Date(report.created_at).toLocaleString("az-AZ")+'</small></div>'+reviewAction+'<div class="admin-actions"><select data-report-status="'+escapeAttr(report.id)+'" data-previous="'+escapeAttr(report.status)+'"><option value="open" '+(report.status==="open"?"selected":"")+'>Yeni</option><option value="reviewing" '+(report.status==="reviewing"?"selected":"")+'>Baxılır</option><option value="resolved" '+(report.status==="resolved"?"selected":"")+'>Həll edildi</option><option value="dismissed" '+(report.status==="dismissed"?"selected":"")+'>Əsassız</option></select></div></article>';
+    return '<article class="seller-product admin-request"><div><strong>'+escapeHtml(priorityLabels[priority])+' · '+escapeHtml(reportLabels[report.category]||report.category)+'</strong><small>Bu rəy/hesab üzrə '+group.count+' şikayət · '+group.reporters.size+' fərqli şikayətçi · '+group.open+' açıq/baxılan</small><small>Şikayət edən: '+escapeHtml(reportPeopleMap[report.reporter_id]||"İstifadəçi")+' · Şikayət edilən: '+escapeHtml(reportPeopleMap[report.reported_user_id]||"İstifadəçi")+'</small>'+(targetReview?'<p><strong>'+escapeHtml(targetReview.label)+'</strong> · '+escapeHtml(targetReview.body||"Rəy mətni yoxdur")+'</p>':'')+(report.details?'<p>'+escapeHtml(report.details)+'</p>':'')+'<small>'+new Date(report.created_at).toLocaleString("az-AZ")+'</small></div>'+reviewAction+'<div class="admin-actions"><select data-report-status="'+escapeAttr(report.id)+'" data-previous="'+escapeAttr(report.status)+'"><option value="open" '+(report.status==="open"?"selected":"")+'>Yeni</option><option value="reviewing" '+(report.status==="reviewing"?"selected":"")+'>Baxılır</option><option value="resolved" '+(report.status==="resolved"?"selected":"")+'>Həll edildi</option><option value="dismissed" '+(report.status==="dismissed"?"selected":"")+'>Əsassız</option></select></div></article>';
   }).join(""):'<p class="muted">Şikayət yoxdur.</p>';
   const orderIssueLabels={late_delivery:"Çatdırılma gecikir",not_received:"Məhsul çatmayıb",damaged:"Məhsul zədəlidir",wrong_item:"Yanlış məhsul gəlib",missing_item:"Məhsulun hissəsi çatışmır",other:"Digər problem"};
   const orderIssueStatusLabels={open:"Yeni",responded:"Satıcı cavab verib",resolved:"Həll edildi",rejected:"Rədd edildi"};
@@ -1108,7 +1133,7 @@ async function showAdminPanel() {
     return '<article class="seller-product admin-request"><div><strong>'+escapeHtml(isPost?"Paylaşım":"Şərh")+' · '+escapeHtml(moderationUserIds.length?moderationPeopleMap[authorId]||"İstifadəçi":"İstifadəçi")+'</strong><small>'+escapeHtml(label)+' · '+escapeHtml(item.moderation_reason||"Avtomatik yoxlama")+'</small><p>'+escapeHtml(body.slice(0,500))+'</p><small>'+new Date(item.created_at).toLocaleString("az-AZ")+'</small></div><div class="admin-actions"><button class="primary-btn" data-moderation-approve="'+escapeAttr(id)+'" data-moderation-type="'+type+'">Təsdiqlə</button><button class="outline-btn" data-moderation-hide="'+escapeAttr(id)+'" data-moderation-type="'+type+'">Gizlət</button></div></article>';
   }).join(""):'<p class="muted">Yoxlama gözləyən məzmun yoxdur.</p>';
   const autoModerationMarkup='<section class="seller-card"><h3>Avtomatik aşkarlanan paylaşım və şərhlər ('+((flaggedPosts||[]).length+(flaggedComments||[]).length)+')</h3><p class="muted">Sistem yalnız şübhəli məzmunu yoxlamaya göndərir; qərarı administrator verir.</p>'+moderationMarkup(flaggedPosts||[],"post")+moderationMarkup(flaggedComments||[],"comment")+'</section>';
-  target.innerHTML = '<section class="seller-card"><h3>Mağaza müraciətləri (' + (shops || []).length + ')</h3>' + shopMarkup + '</section><section class="seller-card"><h3>Məhsul müraciətləri (' + (products || []).length + ')</h3>' + productMarkup + '</section><section class="seller-card"><h3>Şübhəli hesab siqnalları ('+(accountFlags||[]).length+')</h3>'+accountFlagMarkup+'</section>'+autoModerationMarkup+'<section class="seller-card"><h3>İstifadəçi şikayətləri ('+(reports||[]).length+')</h3>'+reportMarkup+'</section><section class="seller-card"><h3>Çatdırılma problemi müraciətləri ('+(orderIssues||[]).length+')</h3>'+orderIssueMarkup+'</section>';
+  target.innerHTML = '<section class="seller-card"><h3>Mağaza müraciətləri (' + (shops || []).length + ')</h3>' + shopMarkup + '</section><section class="seller-card"><h3>Məhsul müraciətləri (' + (products || []).length + ')</h3>' + productMarkup + '</section><section class="seller-card"><h3>Şübhəli hesab siqnalları ('+(accountFlags||[]).length+')</h3>'+accountFlagMarkup+'</section>'+autoModerationMarkup+'<section class="seller-card"><h3>İstifadəçi şikayətləri ('+(reports||[]).length+')</h3>'+reportPrioritySummary+reportMarkup+'</section><section class="seller-card"><h3>Çatdırılma problemi müraciətləri ('+(orderIssues||[]).length+')</h3>'+orderIssueMarkup+'</section>';
   target.querySelectorAll("[data-account-flag-status]").forEach(select=>select.addEventListener("change",async()=>{
     const previous=select.dataset.previous||"open";select.disabled=true;
     const {error:updateError}=await supabase.from("user_account_flags").update({status:select.value}).eq("id",select.dataset.accountFlagStatus);
