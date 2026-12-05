@@ -509,7 +509,7 @@ async function renderSocialFeed(mode = socialFeedMode) {
   }
   const followedAuthorIds = new Set([...followedUserIds, ...followedShopOwnerIds]);
   const { data: posts, error } = await supabase.from("posts")
-    .select("id,author_id,caption,media_url,created_at").order("created_at", { ascending: false }).limit(60);
+    .select("id,author_id,caption,media_url,created_at,moderation_status").order("created_at", { ascending: false }).limit(60);
   if (error) { feed.innerHTML = '<div class="empty-card"><p>Lent yüklənmədi. Bir az sonra yenilə.</p></div>'; return; }
   let displayPosts = posts || [];
   if (mode === "following") displayPosts = displayPosts.filter(post => followedAuthorIds.has(post.author_id));
@@ -546,7 +546,7 @@ async function renderSocialFeed(mode = socialFeedMode) {
     const avatar = name.trim().charAt(0).toUpperCase() || "B";
     const media = post.media_url ? ( /\.(mp4|webm)(\?|$)/i.test(post.media_url) ? `<video class="post-media" src="${escapeAttr(post.media_url)}" controls playsinline></video>` : `<img class="post-media" src="${escapeAttr(post.media_url)}" alt="Paylaşım şəkli" loading="lazy">` ) : "";
     return `<article class="post-card live-post" data-post-id="${post.id}">
-      <div class="post-head"><div class="avatar">${escapeHtml(avatar)}</div><div><strong>${escapeHtml(name)}</strong><small>${profile.username ? "@"+escapeHtml(profile.username)+" · " : ""}${new Date(post.created_at).toLocaleString("az-AZ")}</small></div>${followedAuthorIds.has(post.author_id) ? '<span class="followed-post-tag">İzlədiyin</span>' : ''}</div>
+      <div class="post-head"><div class="avatar">${escapeHtml(avatar)}</div><div><strong>${escapeHtml(name)}</strong><small>${profile.username ? "@"+escapeHtml(profile.username)+" · " : ""}${new Date(post.created_at).toLocaleString("az-AZ")}</small></div>${followedAuthorIds.has(post.author_id) ? '<span class="followed-post-tag">İzlədiyin</span>' : ''}${post.moderation_status==="review"&&currentUser?.id===post.author_id?'<span class="moderation-review-tag">Yoxlama gedir</span>':''}</div>
       ${post.caption ? `<p class="post-copy live-caption">${escapeHtml(post.caption)}</p>` : ""}
       ${media}
       <div class="post-actions"><button class="like-btn ${likedResult.data ? "liked" : ""}" data-like><span>${likedResult.data ? "♥" : "♡"}</span> <span>${likeCount || 0} bəyənmə</span></button><button data-comments>♧ <span>${commentCount || 0} şərh</span></button><button class="save-post-btn ${savedIds.has(post.id) ? "saved" : ""}" data-save-post>${savedIds.has(post.id) ? "★ Saxlanılıb" : "☆ Yadda saxla"}</button></div>
