@@ -761,7 +761,10 @@ async function loadPostComments(postId) {
   });
   const renderComment=c=>{
     const own=session?.user?.id===c.user_id;
-    return '<div class="comment-item" data-comment-id="'+c.id+'"><div class="comment-content"><strong>'+escapeHtml(names[c.user_id]||"İstifadəçi")+'</strong>'+(c.moderation_status==="review"&&own?'<small class="moderation-review-tag">Yoxlama gedir</small>':'')+'<span>'+escapeHtml(c.body)+'</span></div>'+(own?'<button type="button" class="comment-delete-btn" data-delete-comment="'+c.id+'">Sil</button>':'')+'</div>';
+    const personName=names[c.user_id]||"İstifadəçi";
+    const initials=personName.trim().split(/\s+/).slice(0,2).map(part=>part[0]||"").join("").toLocaleUpperCase("az-AZ");
+    const dateLabel=c.created_at?new Date(c.created_at).toLocaleDateString("az-AZ",{day:"numeric",month:"short"}):"";
+    return '<article class="comment-item" data-comment-id="'+c.id+'"><span class="comment-avatar" aria-hidden="true">'+escapeHtml(initials||"İ")+'</span><div class="comment-content"><div class="comment-meta"><strong>'+escapeHtml(personName)+'</strong><time>'+escapeHtml(dateLabel)+'</time></div><p>'+escapeHtml(c.body)+'</p>'+(c.moderation_status==="review"&&own?'<small class="moderation-review-tag">Yoxlama gedir</small>':'')+'</div>'+(own?'<button type="button" class="comment-delete-btn" data-delete-comment="'+c.id+'" aria-label="Şərhi sil">•••</button>':'')+'</article>';
   };
   target.innerHTML=comments.filter(c=>!c.parent_comment_id).map(c=>
     '<div class="comment-thread">'+renderComment(c)+(session?.user?'<button type="button" class="comment-reply-btn" data-reply-id="'+c.id+'">Cavabla</button><form class="comment-reply-form" data-reply-form="'+c.id+'" hidden><input name="reply" maxlength="1000" placeholder="Cavabını yaz..." required><button type="submit">Göndər</button></form>':'')+'<div class="comment-replies">'+(replies.get(c.id)||[]).map(renderComment).join("")+'</div></div>'
@@ -2267,7 +2270,7 @@ function openDiscoverPostViewer(items, startIndex = 0) {
   viewer.addEventListener("click",event=>{if(event.target===viewer)close();});
   viewer.addEventListener("touchstart",event=>{
     const t=event.changedTouches?.[0];if(!t)return;
-    if(event.target.closest("button,input,textarea,select,[contenteditable='true']")){touchStart=null;return;}
+    if(event.target.closest(".discover-comments-sheet,.discover-comments-backdrop,button,input,textarea,select,[contenteditable='true']")){touchStart=null;return;}
     touchStart={x:t.clientX,y:t.clientY};
   },{passive:true});
   viewer.addEventListener("touchend",event=>{
