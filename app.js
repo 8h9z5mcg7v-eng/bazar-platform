@@ -326,6 +326,7 @@ async function refreshNotificationCount(sessionOverride) {
  const {count,error}=await supabase.from("notifications").select("id",{count:"exact",head:true}).eq("recipient_id",session.user.id).is("read_at",null);
  if(error)return; badges.forEach(b=>{b.textContent=count>99?"99+":String(count||0);b.hidden=!count;});
 }
+let notificationHistoryLimit = 60;
 async function showNotifications(){
  const supabase=await supabasePromise;const {data:{session}}=await supabase.auth.getSession();
  if(!session){openAuth("login");return;}
@@ -337,7 +338,7 @@ async function showNotifications(){
   const {error}=await supabase.from("notifications").update({read_at:new Date().toISOString()}).eq("recipient_id",session.user.id).is("read_at",null);
   b.disabled=false;if(error)notify("Bildirişlər yenilənmədi: "+error.message);else{await refreshNotificationCount(session);await showNotifications();}
  });
- const {data:rows,error}=await supabase.from("notifications").select("id,actor_id,type,post_id,comment_id,shop_id,order_id,order_status,conversation_id,created_at,read_at").eq("recipient_id",session.user.id).order("created_at",{ascending:false}).limit(60);
+ const {data:rows,error}=await supabase.from("notifications").select("id,actor_id,type,post_id,comment_id,shop_id,order_id,order_status,conversation_id,created_at,read_at").eq("recipient_id",session.user.id).order("created_at",{ascending:false}).limit(notificationHistoryLimit);
  const list=document.getElementById("notificationsList");
  if(error){list.innerHTML='<div class="empty-card"><p>Bildirişlər yüklənmədi: '+escapeHtml(error.message)+'</p></div>';return;}
  if(!rows?.length){list.innerHTML='<div class="empty-card"><div class="empty-icon">♧</div><h3>Hələ bildiriş yoxdur</h3><p>Yeni mesaj, sifariş, bəyənmə, şərh və izləyici bildirişləri burada görünəcək.</p></div>';return;}
@@ -397,6 +398,19 @@ async function showNotifications(){
   if(error){button.disabled=false;notify("Bildiriş oxunmadı: "+error.message);}else{await refreshNotificationCount(session);await showNotifications();}
  }));
  await refreshNotificationCount(session);
+ if (rows.length >= notificationHistoryLimit) {
+  const more = document.createElement("button");
+  more.type = "button";
+  more.className = "text-btn notification-load-more";
+  more.textContent = "Daha əvvəlki bildirişləri göstər";
+  more.addEventListener("click", async () => {
+   more.disabled = true;
+   more.textContent = "Yüklənir...";
+   notificationHistoryLimit += 60;
+   await showNotifications();
+  });
+  list.append(more);
+ }
 }
 
 async function submitAuth(event) {
