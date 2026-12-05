@@ -1738,7 +1738,10 @@ document.getElementById("loginButton").addEventListener("click", async () => {
   if (data.session) {
     const { error } = await supabase.auth.signOut();
     if (error) notify(error.message);
-    else { await refreshAuthUI(null); notify("Hesabdan çıxış edildi."); }
+    else {
+      // Clear any previously rendered private account content from the page.
+      window.location.reload();
+    }
   } else openAuth("login");
 });
 document.getElementById("shareButton").addEventListener("click", () => showCreatePost().catch(error=>notify(error.message)));
