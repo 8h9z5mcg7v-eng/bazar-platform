@@ -2106,7 +2106,7 @@ async function showDiscover(focusPersonId = null, append = false) {
     : { data: [], error: null };
   if (profileError) { notify("Profil məlumatları yüklənmədi: " + profileError.message); return; }
   const profileMap = Object.fromEntries((profiles || []).map(profile => [profile.id, profile]));
-  const photoPosts = rows.filter(post => post.media_url && /^https?:\\/\\//i.test(post.media_url) && !/\\.(mp4|webm)(\\?|$)/i.test(post.media_url));
+  const photoPosts = rows.filter(post => post.media_url && /^https?:\/\//i.test(post.media_url) && !/\\.(mp4|webm)(\\?|$)/i.test(post.media_url));
   discoverPhotoPostIds = photoPosts.map(post => post.id);
   discoverPhotoItems = photoPosts.map(post => {
     const profile = profileMap[post.author_id] || {};
