@@ -651,6 +651,7 @@ async function showSellerCabinet() {
   const statusLabel = shop.status === "approved" ? "Təsdiqlənib" : shop.status === "rejected" ? "Rədd edilib" : "Yoxlanılır";
   let productRows = [];
   let sellerStatsHtml = "";
+  let renderSellerStats = null;
   if (shop.status === "approved") {
     const { data: shopProductIds, error: idsError } = await supabase.from("products").select("id,name").eq("shop_id", shop.id);
     if (idsError) notify("Məhsul siyahısı statistikaya yüklənmədi: " + idsError.message);
@@ -661,7 +662,7 @@ async function showSellerCabinet() {
       if (sellerOrdersError) notify("Satış statistikası yüklənmədi: " + sellerOrdersError.message);
       else orderRows = sellerOrders || [];
     }
-    const renderSellerStats = period => {
+    renderSellerStats = period => {
       const now = new Date();
       const days = period === "7" ? 7 : period === "30" ? 30 : period === "90" ? 90 : null;
       const start = days ? new Date(now.getTime() - days * 86400000) : null;
