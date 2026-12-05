@@ -854,3 +854,7 @@
 .discover-comments-sheet .discover-viewer-comments{flex:1 1 auto!important;height:auto!important;min-height:0!important;max-height:none!important;overflow-y:auto!important;overflow-x:hidden!important;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch;}
 .discover-comments-sheet .discover-viewer-comment-form{flex:0 0 auto!important;margin-top:0!important;}
 @media(min-width:700px){.discover-comments-sheet{height:min(78dvh,720px)}}
+
+/* Restore native vertical touch scrolling in the comments overlay; viewer swipe handler is locked while open */
+.discover-post-viewer.comments-open,.discover-post-viewer.comments-open .discover-viewer-scroll{touch-action:pan-y!important}
+.discover-post-viewer.comments-open .discover-comments-sheet,.discover-post-viewer.comments-open .discover-viewer-comments{touch-action:pan-y!important}
