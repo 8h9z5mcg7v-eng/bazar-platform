@@ -2366,13 +2366,19 @@ async function showDiscover(focusPersonId = null, append = false) {
   if (profileError) { notify("Profil məlumatları yüklənmədi: " + profileError.message); return; }
   (profiles || []).forEach(profile => { discoverProfileMap[profile.id] = profile; });
   const profileMap = discoverProfileMap;
-  const photoPosts = rows.filter(post => post.media_url && /^https?:\/\//i.test(post.media_url));
-  discoverPhotoPostIds = photoPosts.map(post => post.id);
-  discoverPhotoItems = photoPosts.map(post => {
+  const photoPosts = (append ? (pageRows || []) : rows).filter(post => post.media_url && /^https?:\/\//i.test(post.media_url));
+  const newPhotoItems = photoPosts.map(post => {
     const profile = profileMap[post.author_id] || {};
     const author = profile.full_name || profile.username || "BAZAR istifadəçisi";
     return {src:post.media_url,mediaType:/\.(mp4|webm)(\?|$)/i.test(post.media_url)?"video":"image",alt:author + " · " + String(post.caption || "").replace(/^DEMO • /,""),postId:post.id,authorId:post.author_id,author,username:profile.username || "",avatar:profile.avatar_url || "",caption:post.caption || "",createdAt:post.created_at};
   });
+  if (append) {
+    discoverPhotoPostIds = discoverPhotoPostIds.concat(photoPosts.map(post => post.id));
+    discoverPhotoItems = discoverPhotoItems.concat(newPhotoItems);
+  } else {
+    discoverPhotoPostIds = photoPosts.map(post => post.id);
+    discoverPhotoItems = newPhotoItems;
+  }
   const cards = (append ? (pageRows || []) : rows).map(post => {
     const profile = profileMap[post.author_id] || {};
     const author = profile.username ? "@" + profile.username : (profile.full_name || "BAZAR üzvü");
@@ -2390,11 +2396,11 @@ async function showDiscover(focusPersonId = null, append = false) {
   }).join("");
   if (!append) {
     const storyProfiles = [...new Map(rows.map(post => [post.author_id, profileMap[post.author_id]]).filter(([id, profile]) => profile).slice(0,12)).values()];
-    const stories = storyProfiles.map(profile => '<button class="discover-story" type="button" data-discover-profile="' + escapeAttr(profile.id) + '"><span class="discover-story-ring"><span class="discover-story-avatar">' +
+    const stories = storyProfiles.map(profile => '<button class="discover-story" type="button" data-discover-profile="' + escapeAttr(profile.id) + '" data-discover-search="' + escapeAttr(((profile.full_name || "") + " " + (profile.username || "")).toLowerCase()) + '"><span class="discover-story-ring"><span class="discover-story-avatar">' +
       (profile.avatar_url ? '<img src="' + escapeAttr(profile.avatar_url) + '" alt="">' : escapeHtml((profile.full_name || "B").slice(0,1))) +
       '</span></span><span>' + escapeHtml(profile.full_name || profile.username || "İstifadəçi") + '</span>' +
       ((profile.bio || "").startsWith("DEMO HESAB") ? '<small>DEMO</small>' : '') + '</button>').join("");
-    const storeCards = (shops || []).map(shop => '<button class="discover-store" type="button" data-discover-shop="' + escapeAttr(shop.id) + '">' +
+    const storeCards = (shops || []).map(shop => '<button class="discover-store" type="button" data-discover-shop="' + escapeAttr(shop.id) + '" data-discover-search="' + escapeAttr(((shop.name || "") + " " + (shop.description || "")).toLowerCase()) + '">' +
       '<span class="discover-store-logo">' + (shop.logo_url ? '<img src="' + escapeAttr(shop.logo_url) + '" alt="">' : '▦') + '</span>' +
       '<span><strong>' + escapeHtml(shop.name) + '</strong><small>' + escapeHtml((shop.description || "Mağaza").replace(/^DEMO MAĞAZA • /, "").slice(0,54)) + '</small></span>' +
       ((shop.description || "").startsWith("DEMO MAĞAZA") ? '<em>DEMO</em>' : '') + '</button>').join("");
@@ -2406,15 +2412,31 @@ async function showDiscover(focusPersonId = null, append = false) {
     document.getElementById("discoverBack").addEventListener("click", () => showHome());
     document.getElementById("discoverSearch").addEventListener("input", event => {
       const term = event.target.value.trim().toLowerCase();
-      content.querySelectorAll(".discover-post-tile").forEach(tile => { tile.hidden = !tile.dataset.discoverSearch.includes(term); });
-      content.querySelectorAll(".discover-story").forEach(tile => { tile.hidden = !tile.textContent.toLowerCase().includes(term); });
-      content.querySelectorAll(".discover-store").forEach(tile => { tile.hidden = !tile.textContent.toLowerCase().includes(term); });
+      content.querySelectorAll(".discover-post-tile, .discover-story, .discover-store").forEach(tile => {
+        tile.hidden = !(tile.dataset.discoverSearch || "").includes(term);
+      });
+      content.querySelectorAll(".discover-search-empty").forEach(node => node.remove());
+      [[".discover-story-row", ".discover-story"], [".discover-store-row", ".discover-store"], [".discover-post-grid", ".discover-post-tile"]].forEach(([containerSelector, itemSelector]) => {
+        const container = content.querySelector(containerSelector);
+        if (container && !container.querySelector(itemSelector + ":not([hidden])") && term) {
+          const empty = document.createElement("p");
+          empty.className = "muted discover-search-empty";
+          empty.textContent = "Uyğun nəticə tapılmadı.";
+          container.append(empty);
+        }
+      });
     });
     content.querySelectorAll("[data-discover-profile]").forEach(button => button.addEventListener("click", () => showPublicProfile(button.dataset.discoverProfile)));
     content.querySelectorAll("[data-discover-shop]").forEach(button => button.addEventListener("click", () => { const shop = (shops || []).find(item => item.id === button.dataset.discoverShop); if (shop?.owner_id) showPublicProfile(shop.owner_id); else showMarketShop(button.dataset.discoverShop).catch(error => notify("Mağaza açıla bilmədi: " + error.message)); }));
   } else {
     content.querySelector(".discover-load-more")?.remove();
     content.querySelector("#discoverPostGrid")?.insertAdjacentHTML("beforeend", cards);
+    const activeSearch = content.querySelector("#discoverSearch")?.value.trim().toLowerCase() || "";
+    if (activeSearch) {
+      content.querySelectorAll(".discover-post-tile").forEach(tile => {
+        tile.hidden = !(tile.dataset.discoverSearch || "").includes(activeSearch);
+      });
+    }
   }
   content.querySelectorAll(".discover-post-tile:not([data-bound])").forEach(tile => {
     tile.dataset.bound = "1";
