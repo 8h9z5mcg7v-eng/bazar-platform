@@ -841,3 +841,9 @@
 .discover-comments-sheet .discover-viewer-comment-form button{padding:9px 4px;color:#1688e8;font-weight:800}
 .discover-comments-sheet .discover-viewer-comment-form button:disabled{opacity:.45}
 @media(min-width:700px){.discover-comments-sheet{left:50%;width:min(100%,560px);height:min(76dvh,680px);border-radius:20px 20px 0 0}}
+
+/* Keep comment scrolling independent and disable double-tap page zoom */
+.discover-comments-sheet{touch-action:pan-y;overscroll-behavior:contain}
+.discover-comments-sheet .discover-viewer-comments{touch-action:pan-y;overscroll-behavior-y:contain;-webkit-overflow-scrolling:touch}
+.discover-comments-sheet .comment-item,.discover-comments-sheet .comment-content,.discover-comments-sheet .comment-content p,.discover-comments-sheet .comment-meta{touch-action:pan-y;-webkit-user-select:text;user-select:text}
+.discover-comments-sheet .comment-avatar,.discover-comments-sheet .comment-delete-btn,.discover-comments-sheet .comment-reply-btn{touch-action:manipulation}
