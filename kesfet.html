@@ -19,7 +19,7 @@ body{font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;back
 .sr input::placeholder{color:var(--mt)}
 .bm{background:none;border:0;color:var(--tx);cursor:pointer;padding:6px}
 .bm.act{color:var(--me)}
-.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding-bottom:120px}
+.grid{display:grid;grid-template-columns:repeat(3,1fr);gap:2px;padding-bottom:16px}
 .tl{position:relative;aspect-ratio:3/4;border:0;padding:0;cursor:pointer;overflow:hidden;background-size:cover;background-position:center;color:#fff}
 .tl .v{position:absolute;left:10px;bottom:10px;display:flex;align-items:center;gap:6px;font-weight:700;font-size:15px;text-shadow:0 1px 4px rgba(0,0,0,.6)}
 .tl .sv{position:absolute;right:8px;top:8px;opacity:.95}
@@ -75,6 +75,7 @@ body{font-family:-apple-system,"Segoe UI",Roboto,Helvetica,Arial,sans-serif;back
 button:focus-visible,a:focus-visible,input:focus-visible{outline:2px solid var(--me)}
 @media(min-width:700px){.grid{grid-template-columns:repeat(4,1fr)}}
 @media(min-width:1000px){.grid{grid-template-columns:repeat(5,1fr)}}
+.nav{display:none!important}
 </style>
 </head>
 <body>
