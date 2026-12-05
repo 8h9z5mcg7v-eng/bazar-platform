@@ -2089,7 +2089,7 @@ function openDiscoverPostViewer(items, startIndex = 0) {
   viewer.setAttribute("role", "dialog");
   viewer.setAttribute("aria-modal", "true");
   viewer.setAttribute("aria-label", "Paylaşım");
-  viewer.innerHTML = '<header class="discover-viewer-header"><button type="button" class="discover-viewer-back" aria-label="Geri">‹</button><strong>Kəşf et</strong><span class="discover-viewer-count"></span></header><main class="discover-viewer-scroll"><article class="discover-viewer-post"><div class="discover-viewer-media-wrap"><img class="discover-viewer-media" alt=""></div><div class="discover-viewer-overlay"><div class="discover-viewer-author"><span class="discover-viewer-avatar"></span><span class="discover-viewer-author-meta"><strong></strong><small></small></span><button type="button" class="discover-viewer-more" aria-label="Daha çox">•••</button></div><div class="discover-viewer-caption"></div><div class="discover-viewer-likes"></div><div class="discover-viewer-actions"><div><button type="button" class="discover-viewer-like" aria-label="Bəyən">♡</button><button type="button" class="discover-viewer-comment" aria-label="Şərh yaz">♧</button><button type="button" class="discover-viewer-share" aria-label="Paylaş">➤</button></div><button type="button" class="discover-viewer-save" aria-label="Yadda saxla">♧</button></div><button type="button" class="discover-viewer-comments-link">Şərhlərə bax</button><div class="discover-viewer-comments" hidden></div><form class="discover-viewer-comment-form"><input name="comment" maxlength="1000" placeholder="Şərh əlavə et..." required><button type="submit">Paylaş</button></form><small class="discover-viewer-date"></small></div></article></main>';
+  viewer.innerHTML = '<header class="discover-viewer-header"><button type="button" class="discover-viewer-back" aria-label="Geri">‹</button><strong>Kəşf et</strong><span class="discover-viewer-count"></span></header><main class="discover-viewer-scroll"><article class="discover-viewer-post"><div class="discover-viewer-media-wrap"><div class="discover-image-loading" aria-label="Şəkil yüklənir"></div><img class="discover-viewer-media" alt=""></div><div class="discover-viewer-overlay"><div class="discover-viewer-author"><span class="discover-viewer-avatar"></span><span class="discover-viewer-author-meta"><strong></strong><small></small></span><button type="button" class="discover-viewer-more" aria-label="Daha çox">•••</button></div><div class="discover-viewer-caption"></div><div class="discover-viewer-likes"></div><div class="discover-viewer-actions"><div><button type="button" class="discover-viewer-like" aria-label="Bəyən">♡</button><button type="button" class="discover-viewer-comment" aria-label="Şərh yaz">♧</button><button type="button" class="discover-viewer-share" aria-label="Paylaş">➤</button></div><button type="button" class="discover-viewer-save" aria-label="Yadda saxla">♧</button></div><button type="button" class="discover-viewer-comments-link">Şərhlərə bax</button><div class="discover-viewer-comments" hidden></div><form class="discover-viewer-comment-form"><input name="comment" maxlength="1000" placeholder="Şərh əlavə et..." required><button type="submit">Paylaş</button></form><small class="discover-viewer-date"></small></div></article></main>';
   document.body.appendChild(viewer);
   const scroll=viewer.querySelector(".discover-viewer-scroll");
   const img=viewer.querySelector(".discover-viewer-media");
@@ -2099,6 +2099,7 @@ function openDiscoverPostViewer(items, startIndex = 0) {
   const comments=viewer.querySelector(".discover-viewer-comments");
   const commentForm=viewer.querySelector(".discover-viewer-comment-form");
   let activePost=null;
+  let renderVersion=0;
   let touchStart=null;
   const close=()=>{viewer.remove();document.removeEventListener("keydown",onKey);};
   const move=direction=>{
@@ -2124,7 +2125,17 @@ function openDiscoverPostViewer(items, startIndex = 0) {
     if(Math.abs(dy)>40&&Math.abs(dy)>Math.abs(dx)*1.05)move(dy<0?1:-1);
   },{passive:true});
   viewer.addEventListener("touchcancel",()=>{touchStart=null;},{passive:true});
-  async function refreshEngagement(post) {
+  const imageLoader=viewer.querySelector(".discover-image-loading");
+  const preloadNearbyImages=()=>{
+    [1,-1].forEach(offset=>{
+      const item=posts[(current+offset+posts.length)%posts.length];
+      if(!item?.src)return;
+      const cached=new Image();cached.decoding="async";cached.src=item.src;
+    });
+  };
+  img.addEventListener("load",()=>{imageLoader.classList.remove("failed");imageLoader.classList.add("loaded");});
+  img.addEventListener("error",()=>{imageLoader.classList.remove("loaded");imageLoader.classList.add("failed");imageLoader.textContent="Şəkil yüklənmədi";});
+  async function refreshEngagement(post,version) {
     const supabase=await supabasePromise;
     const [{count:likeCount},{count:commentCount},{data:{session}}]=await Promise.all([
       supabase.from("likes").select("post_id",{count:"exact",head:true}).eq("post_id",post.postId),
@@ -2135,6 +2146,7 @@ function openDiscoverPostViewer(items, startIndex = 0) {
       supabase.from("likes").select("post_id").eq("post_id",post.postId).eq("user_id",session.user.id).maybeSingle(),
       supabase.from("saved_posts").select("post_id").eq("post_id",post.postId).eq("user_id",session.user.id).maybeSingle()
     ]) : [{data:null},{data:null}];
+    if(!viewer.isConnected||version!==renderVersion||activePost?.postId!==post.postId)return;
     like.classList.toggle("liked",!!liked);
     like.textContent=liked?"♥":"♡";
     viewer.querySelector(".discover-viewer-likes").textContent=(likeCount||0)+" bəyənmə";
@@ -2143,20 +2155,24 @@ function openDiscoverPostViewer(items, startIndex = 0) {
     save.textContent=saved?"★":"♧";
   }
   async function render() {
+    const version=++renderVersion;
     activePost=posts[current];
     const profileAvatar=viewer.querySelector(".discover-viewer-avatar");
     profileAvatar.innerHTML=activePost.avatar?'<img src="'+escapeAttr(activePost.avatar)+'" alt="">':escapeHtml((activePost.author||"B").slice(0,1).toUpperCase());
     viewer.querySelector(".discover-viewer-author-meta strong").textContent=activePost.author;
     viewer.querySelector(".discover-viewer-author-meta small").textContent=activePost.username?"@"+activePost.username:"BAZAR üzvü";
-    img.src=activePost.src;img.alt=activePost.alt||"Paylaşım";
+    imageLoader.classList.remove("loaded","failed");imageLoader.textContent="";
+    img.alt=activePost.alt||"Paylaşım";
+    if(img.src!==activePost.src)img.src=activePost.src;
+    if(img.complete&&img.naturalWidth>0)imageLoader.classList.add("loaded");
     viewer.querySelector(".discover-viewer-count").textContent=(current+1)+" / "+posts.length;
-    viewer.querySelector(".discover-viewer-dots").innerHTML=posts.length>1?posts.slice(0,Math.min(posts.length,12)).map((_,i)=>'<span class="'+(i===current?"active":"")+'"></span>').join(""):"";
     viewer.querySelector(".discover-viewer-caption").innerHTML="<strong>"+escapeHtml(activePost.author)+"</strong> "+escapeHtml(activePost.caption.replace(/^DEMO • /,""));
     viewer.querySelector(".discover-viewer-date").textContent=new Date(activePost.createdAt).toLocaleDateString("az-AZ");
     comments.hidden=true;comments.innerHTML="";
     commentForm.dataset.postId=activePost.postId;
     scroll.scrollTop=0;
-    await refreshEngagement(activePost);
+    preloadNearbyImages();
+    await refreshEngagement(activePost,version);
   }
   like.addEventListener("click",async()=>{
     const supabase=await supabasePromise;
